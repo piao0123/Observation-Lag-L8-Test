@@ -139,19 +139,64 @@
     return segs;
   }
 
+  // ---- visibilityPolygon 复用 scratch（第三轮优化 2）：原来每视锥新建 angs/pts/out 数组、
+  // 每线段端点新建数组，改成模块级复用，只在返回的多边形需跨调用保留时由调用方复制
+  // （玩家视锥缓存里已快照）。注意：返回的 out 是复用缓冲，下一次 visibilityPolygon 调用
+  // 会覆盖其内容；游戏内唯一消费点 coneGlow→fillPoly 是立即消费，不保留；
+  // 单元测试如需跨调用保留结果，请先复制。
+  var _vpAngs = [], _vpPts = [], _vpOut = [], _vpFiltered = [], _vpSeen = {}, _vpSeenGen = 0;
+
   // ---- 可见多边形（带阴影的光照范围）；aMin/aMax 缺省 = 360° ----
   function visibilityPolygon(lx, ly, segs, maxR, aMin, aMax) {
-    var angs = [], seen = {}, i, s, p, key, a, k;
+    var angs = _vpAngs; angs.length = 0;
+    var seen = _vpSeen, i, s, key, a, k;
+    var gen = ++_vpSeenGen;
     var hasCone = (typeof aMin === 'number' && typeof aMax === 'number');
-    for (i = 0; i < segs.length; i++) {
-      s = segs[i];
-      var ends = [[s[0], s[1]], [s[2], s[3]]];
+    // 视锥包围盒预过滤（优化）：只保留与视锥扇区包围盒相交的线段参与求交。
+    // 扇区外的线段不可能被任何一条视锥射线击中，过滤后结果与不过滤完全一致；
+    // 玩家视锥约 300–600 条射线 × 约 400 条线段，过滤后线段只剩附近约 1/4，内层求交少约 3/4。
+    var _segList = segs;
+    if (hasCone && segs.length > 0) {
+      var _minX = lx, _maxX = lx, _minY = ly, _maxY = ly;
+      var _e1x = lx + Math.cos(aMin) * maxR, _e1y = ly + Math.sin(aMin) * maxR;
+      var _e2x = lx + Math.cos(aMax) * maxR, _e2y = ly + Math.sin(aMax) * maxR;
+      if (_e1x < _minX) _minX = _e1x; if (_e1x > _maxX) _maxX = _e1x;
+      if (_e1y < _minY) _minY = _e1y; if (_e1y > _maxY) _maxY = _e1y;
+      if (_e2x < _minX) _minX = _e2x; if (_e2x > _maxX) _maxX = _e2x;
+      if (_e2y < _minY) _minY = _e2y; if (_e2y > _maxY) _maxY = _e2y;
+      // 弧线跨过坐标轴时包围盒要扩展到弧顶（否则包围盒偏小、会错滤弧顶附近的线段）
+      var _span = aMax - aMin;
+      if (_span >= Math.PI * 2) {
+        _minX = lx - maxR; _maxX = lx + maxR; _minY = ly - maxR; _maxY = ly + maxR;
+      } else {
+        var _a0n = aMin % (Math.PI * 2); if (_a0n < 0) _a0n += Math.PI * 2;
+        var _axes = [0, Math.PI / 2, Math.PI, Math.PI * 3 / 2];
+        for (var _ai = 0; _ai < 4; _ai++) {
+          var _d = _axes[_ai] - _a0n; if (_d < 0) _d += Math.PI * 2;
+          if (_d <= _span) {
+            var _px = lx + Math.cos(_axes[_ai]) * maxR, _py = ly + Math.sin(_axes[_ai]) * maxR;
+            if (_px < _minX) _minX = _px; if (_px > _maxX) _maxX = _px;
+            if (_py < _minY) _minY = _py; if (_py > _maxY) _maxY = _py;
+          }
+        }
+      }
+      var _filtered = _vpFiltered; _filtered.length = 0;
+      for (var _fi = 0; _fi < segs.length; _fi++) {
+        var _sg = segs[_fi];
+        var _sx0 = _sg[0] < _sg[2] ? _sg[0] : _sg[2], _sx1 = _sg[0] > _sg[2] ? _sg[0] : _sg[2];
+        var _sy0 = _sg[1] < _sg[3] ? _sg[1] : _sg[3], _sy1 = _sg[1] > _sg[3] ? _sg[1] : _sg[3];
+        if (_sx1 >= _minX && _sx0 <= _maxX && _sy1 >= _minY && _sy0 <= _maxY) _filtered.push(_sg);
+      }
+      _segList = _filtered;
+    }
+    for (i = 0; i < _segList.length; i++) {
+      s = _segList[i];
       for (k = 0; k < 2; k++) {
-        p = ends[k];
-        key = p[0].toFixed(1) + ',' + p[1].toFixed(1);
-        if (seen[key]) continue;
-        seen[key] = 1;
-        a = Math.atan2(p[1] - ly, p[0] - lx);
+        var px = k ? s[2] : s[0], py = k ? s[3] : s[1];
+        key = px.toFixed(1) + ',' + py.toFixed(1);
+        if (seen[key] === gen) continue;
+        seen[key] = gen;
+        a = Math.atan2(py - ly, px - lx);
         if (hasCone) {
           while (a < aMin) a += Math.PI * 2;
           while (a >= aMin + Math.PI * 2) a -= Math.PI * 2;
@@ -169,20 +214,31 @@
     } else {
       for (k = 0; k < 24; k++) angs.push(k * Math.PI * 2 / 24);
     }
-    var pts = [];
+    var pts = _vpPts;
     for (i = 0; i < angs.length; i++) {
       a = angs[i];
       var dx = Math.cos(a), dy = Math.sin(a), best = maxR, j, t;
-      for (j = 0; j < segs.length; j++) {
-        s = segs[j];
+      for (j = 0; j < _segList.length; j++) {
+        s = _segList[j];
         t = raySegT(lx, ly, dx, dy, s[0], s[1], s[2], s[3]);
         if (t < best) best = t;
       }
-      pts.push([a, lx + dx * best, ly + dy * best]);
+      var pt = pts[i];
+      if (!pt) { pt = [0, 0, 0]; pts[i] = pt; }
+      pt[0] = a; pt[1] = lx + dx * best; pt[2] = ly + dy * best;
     }
+    pts.length = angs.length;
     pts.sort(function (p1, p2) { return p1[0] - p2[0]; });
-    var out = [[lx, ly]];
-    for (i = 0; i < pts.length; i++) out.push([pts[i][1], pts[i][2]]);
+    var out = _vpOut;
+    var op = out[0];
+    if (!op) { op = [0, 0]; out[0] = op; }
+    op[0] = lx; op[1] = ly;
+    for (i = 0; i < pts.length; i++) {
+      var oq = out[i + 1];
+      if (!oq) { oq = [0, 0]; out[i + 1] = oq; }
+      oq[0] = pts[i][1]; oq[1] = pts[i][2];
+    }
+    out.length = pts.length + 1;
     return out;
   }
 
@@ -271,8 +327,27 @@
 
   // ---- 视锥辉光增强（与原版同色，加法叠加提鲜艳度） ----
   // 原版已用 drawTacticalFOV 画出带阴影遮挡的视锥，这里只在上面加一层同色辉光。
-  function coneGlow(ctx, x, y, angle, halfAngle, R, segs, rgb, peakA) {
-    var poly = visibilityPolygon(x, y, segs, R, angle - halfAngle, angle + halfAngle);
+  // ---- 玩家视锥缓存（第三轮优化 1）：玩家静止/瞄准时视锥多边形不变，复用上一帧结果。
+  // 只缓存玩家自己的视锥（摄像头/敌人的视锥每帧都在动，命中率低，不缓存）。
+  // 键 = 锥顶位置/角度量化（2px / 0.02 rad）+ 视锥半角/射程 + 线段校验和（门开关变化即失效）。
+  // 命中时返回缓存的多边形快照（逐点复制，不会被后来的 visibilityPolygon 调用覆盖）；
+  // 键完全相同时结果与重算逐字节一致；量化带来的偏差 ≤2px/0.02rad，肉眼不可见。
+  var _pConeKey = null, _pConePoly = null;
+  function _playerConePolygon(x, y, segs, R, aMin, aMax, segsKey) {
+    var qx = Math.round(x / 2), qy = Math.round(y / 2);
+    var qa = Math.round(((aMin + aMax) / 2) / 0.02);
+    var key = qx + ',' + qy + ',' + qa + ',' + R + ',' + (aMax - aMin) + '|' + segsKey;
+    if (key === _pConeKey && _pConePoly) return _pConePoly;
+    var poly = visibilityPolygon(x, y, segs, R, aMin, aMax);
+    var snap = new Array(poly.length);
+    for (var i = 0; i < poly.length; i++) snap[i] = [poly[i][0], poly[i][1]];
+    _pConeKey = key; _pConePoly = snap;
+    return snap;
+  }
+
+  function coneGlow(ctx, x, y, angle, halfAngle, R, segs, rgb, peakA, cacheKey) {
+    var poly = cacheKey ? _playerConePolygon(x, y, segs, R, angle - halfAngle, angle + halfAngle, cacheKey)
+                        : visibilityPolygon(x, y, segs, R, angle - halfAngle, angle + halfAngle);
     var g = ctx.createRadialGradient(x, y, 8, x, y, R);
     g.addColorStop(0, 'rgba(' + rgb + ',' + peakA.toFixed(2) + ')');
     g.addColorStop(0.7, 'rgba(' + rgb + ',' + (peakA * 0.38).toFixed(2) + ')');
@@ -357,6 +432,29 @@
 
   var frameCount = 0, accMs = 0;
 
+  // ---- 线段缓存（优化）：障碍物/道具是静态的，每帧从约 60 个障碍物 + 约 50 个道具重建约 400 条线段纯属浪费；
+  // 只在输入变化时重建。校验和覆盖 buildSegments 读取的全部输入（位置尺寸、类型、标签、门的开关进度），任意一项变化即失效。
+  var _segsCacheKey = null, _segsCache = null;
+  function _segsChecksum(obstacles, props) {
+    var sum = 0, i, o, k;
+    for (i = 0; i < (obstacles || []).length; i++) {
+      o = obstacles[i]; if (!o) continue;
+      if (o.points) { for (k = 0; k < o.points.length; k++) sum += o.points[k].x * 1.31 + o.points[k].y * 1.17 + k * 0.13; }
+      else if (o.circle) sum += o.circle.cx * 1.31 + o.circle.cy * 1.17 + o.circle.radius * 1.07;
+      else sum += (o.x || 0) * 1.31 + (o.y || 0) * 1.17 + (o.w || 0) * 1.07 + (o.h || 0) * 1.03 + (o.type === 'glass' ? 7 : o.type === 'low_wall' ? 11 : 0);
+      if (typeof o.cx === 'number') sum += o.cx * 1.31 + o.cy * 1.17;
+    }
+    for (i = 0; i < (props || []).length; i++) {
+      o = props[i]; if (!o) continue;
+      if (o.points) { for (k = 0; k < o.points.length; k++) sum += o.points[k].x * 1.31 + o.points[k].y * 1.17 + k * 0.13; }
+      else sum += (o.x || 0) * 1.31 + (o.y || 0) * 1.17 + (o.w || 0) * 1.07 + (o.h || 0) * 1.03;
+      if (typeof o.cx === 'number') sum += o.cx * 1.31 + o.cy * 1.17;
+      if (typeof o.openProgress === 'number') sum += o.openProgress * 3.7;
+      sum += (o.type || '').length * 0.31 + (o.label || '').length * 0.53 + (o.noCollision ? 13 : 0);
+    }
+    return sum;
+  }
+
   function drawLightingPass(ctx, G) {
     if (!enabled) return;
     if (!ctx || !G) return;
@@ -383,7 +481,15 @@
         drawLevel0Thermo(ctx, G, now);
       }
       // 通用：所有关卡的视锥辉光增强（不压暗，只做加法点缀）
-      var segs = buildSegments(G.obstacles, G.props);
+      // 线段缓存（优化）：静态障碍物/道具的线段集只在输入变化时重建，平时复用上一帧的
+      var _sk = lid + '|' + _segsChecksum(G.obstacles, G.props);
+      var segs;
+      if (_sk === _segsCacheKey && _segsCache) {
+        segs = _segsCache;
+      } else {
+        segs = buildSegments(G.obstacles, G.props);
+        _segsCacheKey = _sk; _segsCache = segs;
+      }
       ctx.globalCompositeOperation = 'lighter';
       var i, cam, a;
 
@@ -411,10 +517,11 @@
           // 2026-11-07：辉光顶点跟视锥走，移到镜头处（前方 16.5px）
           // 2026-11-09 重组 V4：辉光射程跟摄像头 fovRange 走（之前写死 330，与引擎视锥 360/320 不一致）；
           // L7 摄像头（theme 'l7'）辉光改翡翠色（之前亮绿，与引擎翡翠视锥不一致）；顶点按 scale 缩。
+          // 2026-11-21：摄像头视野不再受墙/障碍物遮挡——辉光传空线段集 []，与引擎视锥（已不裁剪）同步；玩家与敌人的辉光仍用 segs。
           var _camR = (typeof cam.fovRange === 'number' && cam.fovRange > 0) ? cam.fovRange : 330;
           var _camOff = 16.5 * ((typeof cam.scale === 'number' && cam.scale > 0) ? cam.scale : 1);
           var _camRgb = cam.detecting ? '255,51,51' : (cam.theme === 'l7' ? '16,185,129' : '0,255,102');
-          coneGlow(ctx, cam.x + Math.cos(a) * _camOff, cam.y + Math.sin(a) * _camOff, a, 0.45, _camR, segs, _camRgb, 0.42);
+          coneGlow(ctx, cam.x + Math.cos(a) * _camOff, cam.y + Math.sin(a) * _camOff, a, 0.45, _camR, [], _camRgb, 0.42);
         }
       }
 
@@ -422,7 +529,7 @@
       var pl = G.player;
       // 2026-11-02：盲区内无光影——玩家在盲区内不画辉光
       if (pl && typeof pl.x === 'number' && pl.hp > 0 && !pl.__inBlindZone) {
-        // V8：玩家在敌方盲区（干扰者/特殊敌人）内时视野缩小，辉光跟有效视野一起缩（之前用 pl.fov/pl.viewDistance 全尺寸，与缩小的战术视锥割裂；所有含 jammer 的关卡都受影响）
+        // V8：玩家在敌方盲区（干扰者/特种兵）内时视野缩小，辉光跟有效视野一起缩（之前用 pl.fov/pl.viewDistance 全尺寸，与缩小的战术视锥割裂；所有含 jammer 的关卡都受影响）
         var eff = (G.playerEffFov && typeof G.playerEffFov.fov === 'number' && typeof G.playerEffFov.viewDistance === 'number') ? G.playerEffFov : null;
         var pfov = eff ? eff.fov : ((typeof pl.fov === 'number' && pl.fov > 0) ? pl.fov : Math.PI / 2.2);
         var pdist = eff ? eff.viewDistance : ((typeof pl.viewDistance === 'number' && pl.viewDistance > 0) ? pl.viewDistance : 500);
@@ -430,7 +537,7 @@
         // 2026-11-07：L0 玩家视锥是红的，辉光改红跟锥走（之前是绿，叠出来暗黄）；其他关保持绿
         // 2026-11-07：辉光顶点跟视锥走，移到眼睛处（前方 10px）
         var pRgb = (lid === 'level0_test') ? '255,51,68' : '0,255,102';
-        coneGlow(ctx, pl.x + Math.cos(pa) * 10, pl.y + Math.sin(pa) * 10, pa, pfov / 2, pdist, segs, pRgb, 0.25);
+        coneGlow(ctx, pl.x + Math.cos(pa) * 10, pl.y + Math.sin(pa) * 10, pa, pfov / 2, pdist, segs, pRgb, 0.25, _sk);
       }
 
       // 3) 敌人视锥辉光增强（与原版各状态配色一致）

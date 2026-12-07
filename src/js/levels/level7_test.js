@@ -1,3 +1,11 @@
+// ---- L8 拆分：显式 import 搬走的顶层定义（无 import 时打包器会当死代码删掉定义，只留裸调用，导致运行时 is not defined）----
+import { drawBufferCorridorSystem, getAirtightBlastDoor, getBufferDeconAirNozzles, getBufferDeconGrating, getBufferDeconLiquidNozzles, getBufferDressingLockers, getBufferDressingMonitor, getBufferDressingSink, getBufferDressingSuitRack, getCircularPodWorkstation, getPodium, getSectorWorkstation, getServerCluster, getTripleCubicleWorkstation } from './level7_test_middle.js';
+import { getWestAutopsyTableObstacle, getWestAutopsyTrayObstacle, getWestBucketObstacle, getWestCoiledHoseProp, getWestStepStoolObstacle, getWestToolCartObstacle } from './level7_test_autopsy.js';
+import { getWestHeptaIncubationUnitObstacle, getWestPentaIncubationUnitObstacle } from './level7_test_pods.js';
+import { getWestBench04Obstacle, getWestBench05Obstacle, getWestBench06Obstacle } from './level7_test_benches_a.js';
+import { getWestBench01Obstacle, getWestBench02Obstacle, getWestBench03Obstacle } from './level7_test_benches_b.js';
+import { drawWestFloorBloodAndDragTrails, getEyewashStationStandaloneObstacle, getFireExtinguisherPairStandaloneObstacle, getWestWeaponRangeObstacle } from './level7_test_weapon.js';
+
 // =========================================================================
 // LEVEL 8: 测试关卡 · 指挥中心全图 (COMMAND CENTER - FULL MAP TEST LEVEL)
 // 2026-11-09 重组 V2：显示名改为 Level 8（避免与 L7 混淆）；内部 id 仍为 level7_test（见 DEV_NOTES Record 021）。
@@ -8,337 +16,6 @@
 window.level7TestMapWidth = 3200;
 window.level7TestMapHeight = 2400;
 
-// =========================================================================
-// 全新扇形战术控制台绘制系统 (自 Level 8 移植，完全依据手绘草稿 IMG_7693 设计)
-// 包含 5 大核心要素：
-// 1. 控制台本身呈扇形（弧形外边、内凹弧形座舱边缘、径向收拢侧翼）
-// 2. 前部三个连在一起的弧面显示屏（一体化铰链连接，雷达、频谱、动力监测，角度贴合弧度）
-// 3. 屏幕后方中央的机械键盘与操作员滑轮座椅（紧贴内凹工位，带腰托高靠背与扶手，无黑影）
-// 4. 左侧操作翼多排控制按钮（方块按键、指示摇臂、金属防护拨动开关）
-// 5. 右侧操作翼多排控制按钮（双推子电位器、旋转刻度旋钮、微动矩阵、带黄黑警示圈的大型紧急制动按钮）
-// =========================================================================
-function getCircularPodWorkstation(cx, cy, angle = 0, scale = 1.0, label = "CIRCULAR POD CONSOLE") {
-    const boundR = 65 * scale; // 剔除框半径（比视觉略大，用于视锥剔除）
-    const collR = 62 * scale; // 碰撞半径 = 视觉外壳 R_out，16边形逼近
-    // 16边形碰撞多边形，贴近圆形视觉
-    const points = [];
-    for (let i = 0; i < 16; i++) {
-        const a = (i / 16) * Math.PI * 2;
-        points.push({ x: cx + Math.cos(a) * collR, y: cy + Math.sin(a) * collR });
-    }
-    return {
-        type: "circular_pod_workstation",
-        cx: cx,
-        cy: cy,
-        angle: angle,
-        scale: scale,
-        x: cx - boundR,
-        y: cy - boundR,
-        w: boundR * 2,
-        h: boundR * 2,
-        points: points,
-        label: label,
-        displayName: "CIRCULAR ENCLOSED COMMAND POD",
-        noCollision: false,
-        hideLabel: true,
-        draw: (ctx) => {
-            // ===== 动静分离优化 (2026-11-05)：静态预渲染 + 动态叠加 =====
-            const cacheKey = '__podCache_' + cx + '_' + cy + '_' + angle + '_' + scale;
-            if (!window[cacheKey]) {
-                const sz = Math.ceil(boundR * 2 + 20);
-                const off = document.createElement('canvas');
-                off.width = sz; off.height = sz;
-                const octx = off.getContext('2d');
-                octx.save();
-                octx.translate(sz / 2, sz / 2);
-                // 静态绘制（时间冻结在0），反向补偿让 (cx,cy) 落在 offscreen 中心
-                octx.translate(-cx, -cy);
-                drawCircularPodWorkstation(octx, cx, cy, angle, scale, 1);
-                octx.restore();
-                window[cacheKey] = { canvas: off, size: sz };
-            }
-            const c = window[cacheKey];
-            ctx.drawImage(c.canvas, cx - c.size / 2, cy - c.size / 2);
-            // 动态元素每帧叠加
-            drawCircularPodWorkstationDynamic(ctx, cx, cy, angle, scale);
-        }
-    };
-}
-
-
-
-
-// =========================================================
-// 三联方形隔间战术控制台 (从 Level 8 移植，2026-11-05)
-// =========================================================
-function getTripleCubicleWorkstation(cx, cy, angle = 0, scale = 1.0, label = "TRIPLE CUBICLE WORKSTATION") {
-    const boundW = 280 * scale;
-    const boundH = 106 * scale;
-    return {
-        type: "triple_cubicle_workstation",
-        cx: cx,
-        cy: cy,
-        angle: angle,
-        scale: scale,
-        x: cx - boundW / 2,
-        y: cy - boundH / 2,
-        w: boundW,
-        h: boundH,
-        label: label,
-        displayName: "TRIPLE CUBICLE COMMAND POD",
-        noCollision: false,
-        hideLabel: true,
-        draw: (ctx) => {
-            // ===== 动静分离优化 (2026-11-05)：静态预渲染 + 动态叠加 =====
-            const cacheKey = '__tripleCache_' + cx + '_' + cy + '_' + angle + '_' + scale;
-            if (!window[cacheKey]) {
-                const cw = Math.ceil(boundW + 20), ch = Math.ceil(boundH + 20);
-                const off = document.createElement('canvas');
-                off.width = cw; off.height = ch;
-                const octx = off.getContext('2d');
-                octx.save();
-                octx.translate(cw / 2, ch / 2);
-                octx.translate(-cx, -cy);
-                drawTripleCubicleWorkstation(octx, cx, cy, angle, scale, 1);
-                octx.restore();
-                window[cacheKey] = { canvas: off, w: cw, h: ch };
-            }
-            const c = window[cacheKey];
-            ctx.drawImage(c.canvas, cx - c.w / 2, cy - c.h / 2);
-            drawTripleCubicleWorkstationDynamic(ctx, cx, cy, angle, scale);
-        }
-    };
-}
-
-
-
-
-// =========================================================
-// 指挥讲台 (从 Level 8 移植，2026-11-05)
-// =========================================================
-// =========================================================================
-function getPodium(cx, cy, angle = 0, scale = 1.0, label = "COMMAND PODIUM") {
-    const boundW = 60 * scale;
-    const boundH = 50 * scale;
-    return {
-        type: "command_podium",
-        cx: cx,
-        cy: cy,
-        angle: angle,
-        scale: scale,
-        x: cx - boundW / 2,
-        y: cy - boundH / 2,
-        w: boundW,
-        h: boundH,
-        label: label,
-        displayName: "COMMAND PODIUM",
-        noCollision: true, // 确保角色能自然走入护翼并站上底座
-        hideLabel: true,
-        draw: (ctx) => {
-            drawPodium(ctx, cx, cy, angle, scale);
-        }
-    };
-}
-
-// 生成扇形控制台的高精度物理碰撞多边形顶点及道具对象
-function getSectorWorkstation(cx, cy, angle = 0, scale = 1.0, label = "SECTOR WORKSTATION") {
-    const R_out = 114 * scale;
-    const R_in = 50 * scale;
-    const maxTheta = 38 * Math.PI / 180;
-    const pts = [];
-    const steps = 8;
-    const cosA = Math.cos(angle);
-    const sinA = Math.sin(angle);
-
-    for (let i = 0; i <= steps; i++) {
-        const t = -maxTheta + (2 * maxTheta) * (i / steps);
-        const lx = Math.sin(t) * R_out;
-        const ly = -Math.cos(t) * R_out;
-        pts.push({
-            x: Math.round(cx + (lx * cosA - ly * sinA)),
-            y: Math.round(cy + (lx * sinA + ly * cosA))
-        });
-    }
-    for (let i = steps; i >= 0; i--) {
-        const t = -maxTheta + (2 * maxTheta) * (i / steps);
-        const lx = Math.sin(t) * R_in;
-        const ly = -Math.cos(t) * R_in;
-        pts.push({
-            x: Math.round(cx + (lx * cosA - ly * sinA)),
-            y: Math.round(cy + (lx * sinA + ly * cosA))
-        });
-    }
-
-    const boundR = 135 * scale;
-    return {
-        type: "sector_workstation",
-        cx: cx,
-        cy: cy,
-        angle: angle,
-        scale: scale,
-        x: cx - boundR,
-        y: cy - boundR,
-        w: boundR * 2,
-        h: boundR * 2,
-        points: pts,
-        label: label,
-        displayName: "SECTOR COMMAND CONSOLE",
-        hideLabel: true,
-        draw: (ctx) => {
-            // ===== 动静分离优化 (2026-11-04)：静态预渲染 + 动态叠加 =====
-            const cacheKey = '__wsCache_' + cx + '_' + cy + '_' + angle + '_' + scale;
-            if (!window[cacheKey]) {
-                const sz = Math.ceil(boundR * 2);
-                const off = document.createElement('canvas');
-                off.width = sz; off.height = sz;
-                const octx = off.getContext('2d');
-                octx.save();
-                octx.translate(boundR, boundR);
-                // 静态绘制（时间冻结在0），注意：原函数内部会 translate(cx,cy)，
-                // 这里我们反向补偿，让 (cx,cy) 落在 offscreen 中心
-                octx.translate(-cx, -cy);
-                drawSectorWorkstation(octx, cx, cy, angle, scale, true);
-                octx.restore();
-                window[cacheKey] = { canvas: off, size: sz };
-            }
-            const c = window[cacheKey];
-            ctx.drawImage(c.canvas, cx - boundR, cy - boundR);
-            // 动态元素每帧叠加
-            drawSectorWorkstationDynamic(ctx, cx, cy, angle, scale);
-        }
-    };
-}
-
-// =========================================================
-// 服务器集群 (从 Level 8 移植，2026-11-05)
-// =========================================================
-// =========================================================================
-
-
-function getServerCluster(cx, cy, angle = 0, scale = 1.0, label = "TACTICAL 5-RACK SERVER CLUSTER") {
-    // 整体尺寸放大 2.35 倍：宽 330px，高 96px (单柜宽 66px 远超角色宽度，气势磅礴)
-    const boundW = 330 * scale;
-    const boundH = 96 * scale;
-    const halfW = boundW / 2;
-    const halfH = boundH / 2;
-
-    const cosA = Math.cos(angle);
-    const sinA = Math.sin(angle);
-    const localCorners = [
-        { x: -halfW, y: -halfH },
-        { x: halfW, y: -halfH },
-        { x: halfW, y: halfH },
-        { x: -halfW, y: halfH }
-    ];
-    const points = localCorners.map(p => ({
-        x: Math.round(cx + (p.x * cosA - p.y * sinA)),
-        y: Math.round(cy + (p.x * sinA + p.y * cosA))
-    }));
-
-    return {
-        type: "server_cluster",
-        cx: cx,
-        cy: cy,
-        angle: angle,
-        scale: scale,
-        x: cx - halfW,
-        y: cy - halfH,
-        w: boundW,
-        h: boundH,
-        points: points,
-        label: label,
-        displayName: "SERVER CLUSTER RACK ARRAY",
-        hideLabel: true,
-        draw: (ctx) => {
-            // ===== 动静分离优化 (2026-11-05)：静态预渲染 + 动态叠加 =====
-            const cacheKey = '__serverCache_' + cx + '_' + cy + '_' + angle + '_' + scale;
-            if (!window[cacheKey]) {
-                const sz = Math.ceil(Math.hypot(boundW + 10, boundH + 14) + 20);
-                const off = document.createElement('canvas');
-                off.width = sz; off.height = sz;
-                const octx = off.getContext('2d');
-                octx.save();
-                octx.translate(sz / 2, sz / 2);
-                octx.translate(-cx, -cy);
-                drawServerCluster(octx, cx, cy, angle, scale, 1);
-                octx.restore();
-                window[cacheKey] = { canvas: off, size: sz };
-            }
-            const c = window[cacheKey];
-            ctx.drawImage(c.canvas, cx - c.size / 2, cy - c.size / 2);
-            // 动态元素每帧叠加
-            drawServerClusterDynamic(ctx, cx, cy, angle, scale);
-        }
-    };
-}
-
-// =========================================================================
-// 斜向缓冲通道外壳（仅外墙/地坪；内部设施已删待重铺，移植自清理副本 2026-11-13）
-// =========================================================================
-function drawBufferCorridorSystem(ctx, corridor) {
-    const L = corridor.length || 720; // 通道总长 720px
-    const W = corridor.width || 122;  // 通道净宽 122px
-    const halfL = L / 2; // 360px
-    const halfW = W / 2; // 61px
-
-    ctx.save();
-    ctx.translate(corridor.cx, corridor.cy);
-    ctx.rotate(corridor.angle);
-
-    // =========================================================
-    // 1. 缓冲区写实重型金属地坪与高能警戒线
-    // 更衣区: x: -360 ~ 0
-    // 消毒区: x: 0 ~ +360
-    // =========================================================
-    // 更衣区地坪 (Class-100 Cleanroom 防静电环氧科技地坪)
-    const gradDress = ctx.createLinearGradient(-halfL, 0, 0, 0);
-    gradDress.addColorStop(0, '#03140e');
-    gradDress.addColorStop(0.5, '#072b21');
-    gradDress.addColorStop(1, '#03140e');
-    ctx.fillStyle = gradDress;
-    ctx.fillRect(-halfL, -halfW, halfL, W);
-
-    // 消毒区地坪 (316L 高耐磨不锈钢工业地坪)
-    const gradDecon = ctx.createLinearGradient(0, 0, halfL, 0);
-    gradDecon.addColorStop(0, '#02120e');
-    gradDecon.addColorStop(0.5, '#06281e');
-    gradDecon.addColorStop(1, '#02120e');
-    ctx.fillStyle = gradDecon;
-    ctx.fillRect(0, -halfW, halfL, W);
-
-    // 导静电防滑网格与不锈钢焊缝
-    ctx.strokeStyle = 'rgba(16, 185, 129, 0.18)';
-    ctx.lineWidth = 1;
-    for (let lx = -halfL; lx <= halfL; lx += 32) {
-        ctx.beginPath(); ctx.moveTo(lx, -halfW); ctx.lineTo(lx, halfW); ctx.stroke();
-    }
-    for (let ly = -halfW; ly <= halfW; ly += 20.3) {
-        ctx.beginPath(); ctx.moveTo(-halfL, ly); ctx.lineTo(halfL, ly); ctx.stroke();
-    }
-
-    // 两侧黑黄高光防滑斜纹警戒带 (High-Visibility Safety Hazard Bands)
-    const drawHazardStripe = (startY) => {
-        ctx.save();
-        ctx.fillStyle = '#02120e';
-        ctx.fillRect(-halfL, startY, L, 6);
-        ctx.fillStyle = 'rgba(245, 158, 11, 0.82)';
-        for (let hx = -halfL; hx < halfL; hx += 16) {
-            ctx.beginPath();
-            ctx.moveTo(hx, startY + 6);
-            ctx.lineTo(hx + 8, startY);
-            ctx.lineTo(hx + 12, startY);
-            ctx.lineTo(hx + 4, startY + 6);
-            ctx.closePath();
-            ctx.fill();
-        }
-        ctx.restore();
-    };
-    drawHazardStripe(-halfW);
-    drawHazardStripe(halfW - 6);
-
-
-    ctx.restore();
-}
 const LEVEL_7_TEST = {
     id: "level7_test",
     name: "第 8 关 · 测试关卡",
@@ -346,7 +23,7 @@ const LEVEL_7_TEST = {
     themeColor: "#022c22",
     gridColor: "rgba(16, 185, 129, 0.22)",
     accentColor: "#10b981",
-    playerStart: { x: 1600, y: 1835 },
+    playerStart: { x: 1600, y: 900 },
 
     getMapLayout: (width, height) => {
         const cx = 1600;
@@ -573,29 +250,58 @@ const LEVEL_7_TEST = {
                 }
             },
 
-            // H. 缓冲区通道倾斜重装甲北墙与南墙（移植自清理副本，2026-11-13；通道内容已删待重铺，只留外墙）
+            // H. 缓冲区通道倾斜重装甲北墙与南墙（平行左上外墙 2.4633 弧度，内端 (1121, 920) 锚定不动；内端沿门洞墙线斜切密封，不戳出、不留缝）
             {
                 type: 'poly_wall',
+                isBufferCorridorWall: true,
                 points: [
-                    { x: 1110, y: 860 },
-                    { x: 1107, y: 846 },
-                    { x: 399, y: 976 },
-                    { x: 402, y: 990 }
+                    { x: 1111.61, y: 868.81 },
+                    { x: 1108.74, y: 853.14 },
+                    { x: 778.28, y: 1119.44 },
+                    { x: 787.06, y: 1130.34 }
                 ],
                 label: 'BUFFER CORRIDOR NORTH ARMORED WALL',
                 hideLabel: true
             },
             {
                 type: 'poly_wall',
+                isBufferCorridorWall: true,
                 points: [
-                    { x: 1132, y: 980 },
-                    { x: 1135, y: 994 },
-                    { x: 427, y: 1124 },
-                    { x: 424, y: 1110 }
+                    { x: 1130.39, y: 971.19 },
+                    { x: 1133.26, y: 986.86 },
+                    { x: 853.26, y: 1212.49 },
+                    { x: 844.48, y: 1201.59 }
                 ],
                 label: 'BUFFER CORRIDOR SOUTH ARMORED WALL',
                 hideLabel: true
             },
+            // H2. 缓冲区两扇气密门南北门洞墙垛刚体碰撞 (留出 63px 净门洞，draw 为空避免遮盖门兜与识别终端)
+            ...[
+                { name: 'DOOR 1', cx: 968.39, cy: 1042.98 },
+                { name: 'DOOR 2', cx: 828.85, cy: 1155.42 }
+            ].flatMap(d => {
+                const ang = 2.4633 - Math.PI;
+                const ca = Math.cos(ang), sa = Math.sin(ang);
+                const makeJamb = (y1, y2, tag) => ({
+                    type: 'poly_wall',
+                    points: [
+                        { x: -6, y: y1 },
+                        { x: 6, y: y1 },
+                        { x: 6, y: y2 },
+                        { x: -6, y: y2 }
+                    ].map(pt => ({
+                        x: +(d.cx + pt.x * ca - pt.y * sa).toFixed(1),
+                        y: +(d.cy + pt.x * sa + pt.y * ca).toFixed(1)
+                    })),
+                    label: `BUFFER ${d.name} ${tag} BULKHEAD JAMB`,
+                    hideLabel: true,
+                    draw: () => {}
+                });
+                return [
+                    makeJamb(-46, -31.5, 'NORTH'),
+                    makeJamb(31.5, 46, 'SOUTH')
+                ];
+            }),
 
             // G. 中间房间左圆柱终端 (已替换为指挥讲台，2026-11-05)
             // (已删除 LEFT TERMINAL PILLAR，替换为讲台)
@@ -608,6 +314,78 @@ const LEVEL_7_TEST = {
             // (已删除 R2-L，替换为圆形控制台)
             // (已删除 R2-R，替换为圆形控制台)
             // (已删除 R3-L/R3-R，替换为三联方形隔间控制台，2026-11-05)
+
+            // J. 西侧三角房 · 0.7x 法医解剖室设施：沿北墙平行 (-0.665 rad) 移至 (601.3, 1035.6) 一带，远离五联/七联舱与出口
+            getWestAutopsyTableObstacle(601.3, 1035.6, -0.665),
+            getWestAutopsyTrayObstacle(535.8, 1041.2, 'hearts', 'AUTOPSY TRAY NW (HEARTS)', -0.665),
+            getWestAutopsyTrayObstacle(622.3, 973.3, 'tools', 'AUTOPSY TRAY NE (TOOLS)', -0.665),
+            getWestAutopsyTrayObstacle(580.8, 1098.6, 'organs', 'AUTOPSY TRAY SW (ORGANS)', -0.665),
+            getWestAutopsyTrayObstacle(667.4, 1030.7, 'intestines', 'AUTOPSY TRAY SE (INTESTINES)', -0.665),
+            getWestToolCartObstacle(499.0, 1115.8, -0.665),
+            getWestBucketObstacle(578.4, 1136.1, -0.665),
+            getWestStepStoolObstacle(709.1, 1027.2, -0.665),
+
+            // J2. 西侧三角房 · 第二解剖台组（沿底墙平行方向左移 26px 对齐第一组轴对称位置，角度 0.5824 rad 不变、离下方试验台距离不变，尸体为恶魔标本）
+            getWestAutopsyTableObstacle(594.2, 1335.3, 0.5824, 'demon'),
+            getWestAutopsyTrayObstacle(529.0, 1327.0, 'hearts', 'AUTOPSY TRAY 2 NW (HEARTS)', 0.5824),
+            getWestAutopsyTrayObstacle(612.6, 1398.4, 'tools', 'AUTOPSY TRAY 2 NE (TOOLS)', 0.5824),
+            getWestAutopsyTrayObstacle(576.3, 1271.5, 'organs', 'AUTOPSY TRAY 2 SW (ORGANS)', 0.5824),
+            getWestAutopsyTrayObstacle(660.0, 1342.9, 'intestines', 'AUTOPSY TRAY 2 SE (INTESTINES)', 0.5824),
+            getWestToolCartObstacle(495.3, 1250.9, 0.5824),
+            getWestBucketObstacle(575.5, 1233.9, 0.5824),
+            getWestStepStoolObstacle(701.6, 1348.2, 0.5824),
+
+            // J3. 西侧三角房 · 第三解剖台组（保持 0.5824 rad 倾斜角沿底墙下移 (+60.1, +39.6) 清出通道，无尸体仅干涸血迹，内脏托盘删去内脏也改为干涸血迹）
+            getWestAutopsyTableObstacle(943.8, 1563.9, 0.5824, 'empty_blood'),
+            getWestAutopsyTrayObstacle(878.6, 1555.6, 'hearts', 'AUTOPSY TRAY 3 NW (HEARTS)', 0.5824, true),
+            getWestAutopsyTrayObstacle(962.2, 1627.0, 'tools', 'AUTOPSY TRAY 3 NE (TOOLS)', 0.5824, false),
+            getWestAutopsyTrayObstacle(926.0, 1500.1, 'organs', 'AUTOPSY TRAY 3 SW (ORGANS)', 0.5824, true),
+            getWestAutopsyTrayObstacle(1009.7, 1571.6, 'intestines', 'AUTOPSY TRAY 3 SE (INTESTINES)', 0.5824, true),
+            getWestToolCartObstacle(845.0, 1479.5, 0.5824),
+            getWestBucketObstacle(925.1, 1462.5, 0.5824),
+            getWestStepStoolObstacle(1051.2, 1576.8, 0.5824),
+
+            // J4. 西侧三角房 · 第四解剖台（置于1号解剖台与五联舱之间空档，仅解剖台本体、无托盘/推车等配件，无尸体仅干涸血迹，平行北侧试验台 03 (-0.665 rad) 并紧邻其旁留净空）
+            getWestAutopsyTableObstacle(821.3, 812.3, -0.665, 'empty_blood'),
+
+            // K. 西侧三角房 · 0.7x 五联胶囊型培养舱 (228x114 旋转矩形 solid @ 1018.93,712.87) + 七联胶囊型培养舱 (318x114 旋转矩形 solid @ 1110.88,1239.52)
+            getWestPentaIncubationUnitObstacle(),
+            getWestHeptaIncubationUnitObstacle(),
+
+            // L. 西侧三角房 · 北墙三台长试验台 01–03（各 283x50 旋转矩形 solid，角度 -0.665 rad，贴墙距内壁 3px）
+            getWestBench01Obstacle(),
+            getWestBench02Obstacle(),
+            getWestBench03Obstacle(),
+
+            // M. 西侧三角房 · 底墙西段长试验台 04（仪器分析台 330x50 旋转矩形 solid @ 378.59,1307.44，占沿墙 85–415）
+            getWestBench04Obstacle(),
+
+            // N. 西侧三角房 · 底墙中段长试验台 05（生物安全/标本储存台 330x50 旋转矩形 solid @ 658.37,1491.69，占沿墙 420–750）
+            getWestBench05Obstacle(),
+
+            // O. 西侧三角房 · 底墙东段长试验台 06（湿化学台 330x50 旋转矩形 solid @ 938.14,1675.95，占沿墙 755–1085）
+            getWestBench06Obstacle(),
+
+            // P. 西侧三角房 · 武器测试站（小型室内靶场 220x110 旋转矩形 solid @ 977.79,1291.21，角度 -1.7439，平行七联培养舱留 28px 间距并上移朝向上方通道）
+            getWestWeaponRangeObstacle(),
+
+            // Q. 西侧三角房 · 4 处双联装灭火器组（置于空档中央，托架随墙/通道斜置且瓶身竖直，正面朝向房间中央）
+            // Q1. 图1 · 西尖端（1号/4号试验台西端角正中，水平横放不卡墙，面向东侧房间）
+            getFireExtinguisherPairStandaloneObstacle(218, 1202, 0.0, 0.0),
+            // Q2. 图3 · 上方五联培养舱北侧角正中（托架斜置 -0.42 rad 平行夹角，朝西南房间中央）
+            getFireExtinguisherPairStandaloneObstacle(1022, 568, 1.994, -0.42),
+            // Q3. 图3 · 下右七联培养舱北侧与缓冲南墙角正中（托架斜置 -0.50 rad，朝西偏南房间中央）
+            getFireExtinguisherPairStandaloneObstacle(1106, 1049, 2.757, -0.50),
+            // Q4. 图3 · 下左缓冲南墙与武器测试站/七联培养舱空档正中（托架斜置 -0.68 rad 平行缓冲南墙，朝西南房间中央）
+            getFireExtinguisherPairStandaloneObstacle(994, 1141, 2.45, -0.68),
+
+            // R. 西侧三角房 · 3 处独立洗眼器（置于空档正中，上下/左右朝向均指向西室中央）
+            // R1. 图1 · 西尖端东侧开口正中（1号与4号试验台间，朝东房间中央）
+            getEyewashStationStandaloneObstacle(336, 1193, 0.0),
+            // R2. 图2 · 右下角空档正中（6号试验台东端与缓冲通道2西墙间，上下颠倒：主体朝下、立柱朝上）
+            getEyewashStationStandaloneObstacle(1114, 1781, -2.141, true),
+            // R3. 图3 · 五联培养舱南侧与缓冲北墙角正中（朝西南向下面向房间中央）
+            getEyewashStationStandaloneObstacle(1048, 855, 2.256)
         ];
 
         // =====================================================================
@@ -636,8 +414,8 @@ const LEVEL_7_TEST = {
                     // --- 1. 巨型眼睛三大房间地坪底色 ---
                     ctx.beginPath();
                     ctx.moveTo(150, 1200);      // 西端眼睛顶点
-                    ctx.lineTo(1055, 470);     // 中室西北角
-                    ctx.lineTo(2145, 470);     // 中室东北角
+                    ctx.lineTo(1055, 483);     // 中室西北角（2026-12-05：顶边 470→483，与顶部装甲墙顶边对齐，消墙上方 13px 地坪残影）
+                    ctx.lineTo(2145, 483);     // 中室东北角
                     ctx.lineTo(3050, 1200);    // 东端眼睛顶点
                     ctx.lineTo(1896, 1960);    // 中室东南角
                     ctx.lineTo(1304, 1960);    // 中室西南角
@@ -666,13 +444,41 @@ const LEVEL_7_TEST = {
                     }
                     ctx.save();
                     ctx.beginPath();
-                    ctx.moveTo(1055, 470);     // 中室西北角
-                    ctx.lineTo(2145, 470);     // 中室东北角
+                    ctx.moveTo(1055, 483);     // 中室西北角（同上，顶边与装甲墙对齐）
+                    ctx.lineTo(2145, 483);     // 中室东北角
                     ctx.lineTo(1896, 1960);    // 中室东南角
                     ctx.lineTo(1304, 1960);    // 中室西南角
                     ctx.closePath();
                     ctx.fillStyle = window.__l78GridPattern;
                     ctx.fill();
+                    ctx.restore();
+
+                    // V19（2026-11-21）：左房间银色地砖，与中室同款 50px 方格 + 径向渐变
+                    // 银白系：中心 #edf0f3 略浅、边缘 #c6ccd2 银色；格线银灰细线，砖面本身不比银色更深
+                    if (typeof window.__l78GridPatternSilver === 'undefined' || !window.__l78GridPatternSilver) {
+                        const tc = document.createElement('canvas');
+                        tc.width = 50; tc.height = 50;
+                        const tctx = tc.getContext('2d');
+                        const g = tctx.createRadialGradient(25, 25, 5, 25, 25, 35);
+                        g.addColorStop(0, '#edf0f3');
+                        g.addColorStop(1, '#c6ccd2');
+                        tctx.fillStyle = g;
+                        tctx.fillRect(0, 0, 50, 50);
+                        tctx.strokeStyle = 'rgba(110, 118, 128, 0.45)';
+                        tctx.lineWidth = 1;
+                        tctx.strokeRect(0.5, 0.5, 49, 49);
+                        window.__l78GridPatternSilver = ctx.createPattern(tc, 'repeat');
+                    }
+                    ctx.save();
+                    ctx.beginPath();
+                    ctx.moveTo(150, 1200);     // 西侧三角房 · 西尖
+                    ctx.lineTo(1055, 490);     // 西侧三角房 · 北墙东端
+                    ctx.lineTo(1308, 1953);    // 西侧三角房 · 东墙南端
+                    ctx.closePath();
+                    ctx.fillStyle = window.__l78GridPatternSilver;
+                    ctx.fill();
+                    ctx.clip();
+                    drawWestFloorBloodAndDragTrails(ctx);
                     ctx.restore();
 
                     // --- 2. 中间大圆形内部悬挂发光灯环 ---
@@ -1215,13 +1021,6 @@ const LEVEL_7_TEST = {
                     ctx.save();
                     ctx.strokeStyle = '#10b981';
 
-                    // 4A. 西侧三角房间大圆弧
-                    ctx.beginPath();
-                    ctx.lineWidth = 3;
-                    ctx.moveTo(1142, 985);
-                    ctx.bezierCurveTo(1010, 1070, 1010, 1330, 1215, 1415);
-                    ctx.stroke();
-
                     // 4B. 东侧三角房间大圆弧
                     ctx.beginPath();
                     ctx.lineWidth = 3;
@@ -1364,32 +1163,358 @@ const LEVEL_7_TEST = {
             getTripleCubicleWorkstation(1430, 1675, 0, 1.0, 'L7 LEFT TRIPLE CUBICLE'),
             getTripleCubicleWorkstation(1770, 1675, 0, 1.0, 'L7 RIGHT TRIPLE CUBICLE'),
             // =========================================================
-            // 6. 服务器集群 ×1 (移植自 Level 8，2026-11-05)
-            // 房间最底下贴墙，scale 0.85
+            // 6. 服务器集群 ×3 (贴各自对应墙体布置，scale 0.85)
             // =========================================================
-            getServerCluster(1600, 1900, 0, 0.85, 'L7 SERVER CLUSTER'),
-            // 两侧斜墙各一个，贴墙旋转（2026-11-05）
-            getServerCluster(1252, 1200, 4.5350, 0.85, 'L7 LEFT SERVER'),
-            getServerCluster(1948, 1200, 1.7480, 0.85, 'L7 RIGHT SERVER'),
-            // 7. 斜向缓冲通道系统对象（移植自清理副本，2026-11-13；联动逻辑靠此对象状态字段驱动）
+            getServerCluster(1600, 1910.5, 0, 0.85, 'L7 SERVER CLUSTER'),
+            // 两侧斜墙各一个，沿墙平行并贴墙布置
+            getServerCluster(1232.57, 1203.4, 4.5393, 0.85, 'L7 LEFT SERVER'),
+            getServerCluster(1967.43, 1203.4, 1.7439, 0.85, 'L7 RIGHT SERVER'),
+            // 7. 斜向缓冲通道系统对象（长 560×0.7=392px，宽 122×0.75=91.5px，转角 2.4633 平行左上外墙）
             {
+                id: 'buffer_corridor_1',
                 type: 'buffer_corridor_system',
-                cx: 767,
-                cy: 985,
-                length: 720,
-                width: 122,
-                angle: 2.96027,
+                cx: 968.39,
+                cy: 1042.98,
+                length: 392,
+                width: 91.5,
+                angle: 2.4633,
+                floorClipLocal: [
+                    { x: -220.81, y: 45.75 },
+                    { x: 196, y: 45.75 },
+                    { x: 196, y: -45.75 },
+                    { x: -171.19, y: -45.75 }
+                ],
+                door1Id: 'airtight_door_1',
+                door2Id: 'airtight_door_2',
+                sprayTriggerDist: 52,
+                sprayDuration: 180,
+                direction: null,
+                stage: 'idle',
+                airProgress: 0,
+                liquidProgress: 0,
+                airStatus: 'waiting',
+                liquidStatus: 'waiting',
                 airSpraying: false,
                 liquidSpraying: false,
                 sprayState: 'idle', // 'idle' | 'air_spray' | 'liquid_spray' | 'done'
                 sprayTimer: 0,
+                lastApproachSide: null,
+                playerWasInDressing: false,
+                airNozzleProps: [],
+                liquidNozzleProps: [],
                 noCollision: true,
                 hideLabel: true,
                 draw: function(ctx) {
                     drawBufferCorridorSystem(ctx, this);
                 }
-            }
+            },
+            // 8. 缓冲通道 · 更衣区内部道具 (沿新角度 2.4633 重推，南侧洗手池/防护服架顺内斜切面微前移避开防爆门，保持净空 48.7~50.1px)
+            getBufferDressingLockers(1060.11, 924.76, 2.4633 - Math.PI),
+            getBufferDressingMonitor(993.82, 976.38, 2.4633 - Math.PI),
+            getBufferDressingSink(1100.04, 981.65, 2.4633 - Math.PI),
+            getBufferDressingSuitRack(1041.21, 1028.17, 2.4633 - Math.PI)
         ];
+
+        // 9. 缓冲通道 · 消毒区内部静态道具 (沿新角度 2.4633 重推、横向贴 ±45.75 内壁，中间净空 53.6px)
+        // 喷头指示灯与喷流直接读取各自所属通道实例的状态字段
+        const bufferCorridorObj = props.find(p => p.id === 'buffer_corridor_1' || p.type === 'buffer_corridor_system');
+        const getCorridorRef = () => bufferCorridorObj;
+        const deconAirN = getBufferDeconAirNozzles(905.53, 1047.53, 2.4633 - Math.PI, true, getCorridorRef);
+        const deconAirS = getBufferDeconAirNozzles(950.58, 1103.44, 2.4633 - Math.PI, false, getCorridorRef);
+        const deconLiqN = getBufferDeconLiquidNozzles(848.3, 1093.65, 2.4633 - Math.PI, true, getCorridorRef);
+        const deconLiqS = getBufferDeconLiquidNozzles(893.35, 1149.56, 2.4633 - Math.PI, false, getCorridorRef);
+        if (bufferCorridorObj) {
+            bufferCorridorObj.airNozzleProps = [deconAirN, deconAirS];
+            bufferCorridorObj.liquidNozzleProps = [deconLiqN, deconLiqS];
+        }
+        props.push(
+            getBufferDeconGrating(870.82, 1121.6, 2.4633 - Math.PI, getCorridorRef),
+            deconAirN,
+            deconAirS,
+            deconLiqN,
+            deconLiqS,
+            // 10. 缓冲通道两扇实验室风格气密门 (门1在交界 s=196；门2在出口内侧 s=375.2，完全落在 392px 通道外墙内)
+            getAirtightBlastDoor('airtight_door_1', 968.39, 1042.98, 2.4633 - Math.PI, false),
+            getAirtightBlastDoor('airtight_door_2', 828.85, 1155.42, 2.4633 - Math.PI, true)
+        );
+
+        // =====================================================================
+        // 11. 第二条缓冲通道 (buffer_corridor_system_2)：
+        //     从西墙下门 (1288.5, 1835) 沿西墙向北延伸，与通道1全长/宽/间距保持严格一致，
+        //     南端贴底部外墙内缘斜切留安全余量，北端严格落在西侧大圆弧南端 (1215, 1415) 下方
+        // =====================================================================
+        const c1Ref = bufferCorridorObj;
+        const c1Len = (c1Ref && c1Ref.length) ? c1Ref.length : 392;
+        const c1Wid = (c1Ref && c1Ref.width) ? c1Ref.width : 91.5;
+        const c1HalfW = c1Wid * 0.5;
+        const c1Cos = Math.cos(c1Ref ? c1Ref.angle : 2.4633);
+        const c1Sin = Math.sin(c1Ref ? c1Ref.angle : 2.4633);
+        const projC1S = (px, py) => ((px - c1Ref.cx) * c1Cos + (py - c1Ref.cy) * c1Sin) + c1Len * 0.5;
+
+        const c1Door1Obj = props.find(p => p.id === (c1Ref ? c1Ref.door1Id : 'airtight_door_1'));
+        const c1Door2Obj = props.find(p => p.id === (c1Ref ? c1Ref.door2Id : 'airtight_door_2'));
+        const c1Door1Off = c1Door1Obj ? projC1S(c1Door1Obj.cx, c1Door1Obj.cy) : c1Len * 0.5;
+        const c1Door2Off = c1Door2Obj ? projC1S(c1Door2Obj.cx, c1Door2Obj.cy) : (c1Len - 16.8);
+        const c1AirOff = (c1Ref && c1Ref.airNozzleProps && c1Ref.airNozzleProps.length === 2)
+            ? projC1S((c1Ref.airNozzleProps[0].cx + c1Ref.airNozzleProps[1].cx) * 0.5, (c1Ref.airNozzleProps[0].cy + c1Ref.airNozzleProps[1].cy) * 0.5)
+            : (c1Door1Off + 51.8);
+        const c1LiqOff = (c1Ref && c1Ref.liquidNozzleProps && c1Ref.liquidNozzleProps.length === 2)
+            ? projC1S((c1Ref.liquidNozzleProps[0].cx + c1Ref.liquidNozzleProps[1].cx) * 0.5, (c1Ref.liquidNozzleProps[0].cy + c1Ref.liquidNozzleProps[1].cy) * 0.5)
+            : (c1Door1Off + 125.3);
+
+        // 沿西墙贴墙斜度向量 (WALL 2 -> DOOR 2 -> WALL 3 西侧面 (1132,980)-(1304,1960)，约偏竖直 9.95°)
+        const c2WallT = 14;
+        const w2x0 = 1132, w2y0 = 980, w2x1 = 1304, w2y1 = 1960;
+        const w2Len = Math.hypot(w2x1 - w2x0, w2y1 - w2y0);
+        const c2UxN = (w2x0 - w2x1) / w2Len; // 向北单位向量
+        const c2UyN = (w2y0 - w2y1) / w2Len;
+        const c2Angle = Math.atan2(c2UyN, c2UxN);
+        const c2NxE = -c2UyN; // 向东 (+w, 朝向 Room 01 墙) 单位法向
+        const c2NyE = c2UxN;
+
+        // 西墙下门 WEST LOWER HEAVY AUTO DOOR 西侧开口中心 (1281.5, 1835)
+        const c2DwCx = 1281.5 - (c2WallT + c1HalfW) * c2NxE;
+        const c2DwCy = 1835 - (c2WallT + c1HalfW) * c2NyE;
+
+        // 西眼左下外墙内缘 (154.4, 1193.3)-(1308.4, 1953.3)：贴底部墙并留 5px 净间隙，绝不压线戳出
+        const eyeBot0 = { x: 1308.4, y: 1953.3 };
+        const eyeBot1 = { x: 154.4, y: 1193.3 };
+        const eyeBotLen = Math.hypot(eyeBot1.x - eyeBot0.x, eyeBot1.y - eyeBot0.y);
+        const eyeEuX = (eyeBot1.x - eyeBot0.x) / eyeBotLen;
+        const eyeEuY = (eyeBot1.y - eyeBot0.y) / eyeBotLen;
+        const eyeInNx = -eyeEuY, eyeInNy = eyeEuX; // 指向观测区内部法向
+        const c2SlopeIn = c2UxN * eyeInNx + c2UyN * eyeInNy;
+        const c2SRelAtBottomMargin = (w, margin) => {
+            const px = c2DwCx + w * c2NxE;
+            const py = c2DwCy + w * c2NyE;
+            const d0 = (px - eyeBot0.x) * eyeInNx + (py - eyeBot0.y) * eyeInNy;
+            return (margin - d0) / c2SlopeIn;
+        };
+
+        const c2OuterGap = 5.0; // 通道南端外墙外皮距底部边界内缘保留 5px 安全余量
+        const c2FloorMargin = c2OuterGap + c2WallT;
+        const c2SouthExt = -c2SRelAtBottomMargin(c1HalfW, c2FloorMargin); // 东侧内缘最南锚点距门洞中心约 76.15px
+        const c2TotalLen = +(c2SouthExt + c1Len).toFixed(2);
+        const c2HalfL = c2TotalLen * 0.5;
+        const c2SRelFloorW = c2SRelAtBottomMargin(-c1HalfW, c2FloorMargin);
+        const c2SRelWallSE = c2SRelAtBottomMargin(c1HalfW + c2WallT, c2OuterGap);
+        const c2SRelWallSW = c2SRelAtBottomMargin(-c1HalfW - c2WallT, c2OuterGap);
+        const c2SFloorW = +(c2SouthExt + c2SRelFloorW).toFixed(2);
+        const c2SWallSE = +(c2SouthExt + c2SRelWallSE).toFixed(2);
+        const c2SWallSW = +(c2SouthExt + c2SRelWallSW).toFixed(2);
+
+        const c2WorldPt = (s, w) => ({
+            x: +(c2DwCx + (s - c2SouthExt) * c2UxN + w * c2NxE).toFixed(2),
+            y: +(c2DwCy + (s - c2SouthExt) * c2UyN + w * c2NyE).toFixed(2)
+        });
+        const c2Center = c2WorldPt(c2HalfL, 0);
+        const c2LocalX = (s) => +(s - c2HalfL).toFixed(2);
+
+        const c2SDoorway = c2SouthExt;
+        const c2DoorwaySpanHalf = 60.9; // 对应 y: 1775 ~ 1895 (120px 净门洞)
+        const c2SDoor3 = +(c2SDoorway + c1Door1Off).toFixed(2);
+        const c2SAir = +(c2SDoorway + c1AirOff).toFixed(2);
+        const c2SLiq = +(c2SDoorway + c1LiqOff).toFixed(2);
+        const c2SDoor4 = +(c2SDoorway + c1Door2Off).toFixed(2);
+
+        // 通道2银白重装甲外墙 (西侧连续墙、东侧门洞北段/南段留口、南端平行斜切封口墙，严格不碰共用墙)
+        obstacles.push(
+            {
+                type: 'poly_wall',
+                isBufferCorridorWall: true,
+                points: [
+                    c2WorldPt(c2SWallSW, -c1HalfW - c2WallT),
+                    c2WorldPt(c2SFloorW, -c1HalfW),
+                    c2WorldPt(c2TotalLen, -c1HalfW),
+                    c2WorldPt(c2TotalLen, -c1HalfW - c2WallT)
+                ],
+                label: 'BUFFER CORRIDOR 2 WEST ARMORED WALL',
+                hideLabel: true
+            },
+            {
+                type: 'poly_wall',
+                isBufferCorridorWall: true,
+                points: [
+                    c2WorldPt(c2SDoorway + c2DoorwaySpanHalf, c1HalfW),
+                    c2WorldPt(c2SDoorway + c2DoorwaySpanHalf, c1HalfW + c2WallT),
+                    c2WorldPt(c2TotalLen, c1HalfW + c2WallT),
+                    c2WorldPt(c2TotalLen, c1HalfW)
+                ],
+                label: 'BUFFER CORRIDOR 2 EAST NORTH ARMORED WALL',
+                hideLabel: true
+            },
+            {
+                type: 'poly_wall',
+                isBufferCorridorWall: true,
+                points: [
+                    c2WorldPt(0, c1HalfW),
+                    c2WorldPt(c2SWallSE, c1HalfW + c2WallT),
+                    c2WorldPt(c2SDoorway - c2DoorwaySpanHalf, c1HalfW + c2WallT),
+                    c2WorldPt(c2SDoorway - c2DoorwaySpanHalf, c1HalfW)
+                ],
+                label: 'BUFFER CORRIDOR 2 EAST SOUTH ARMORED WALL',
+                hideLabel: true
+            },
+            {
+                type: 'poly_wall',
+                isBufferCorridorWall: true,
+                points: [
+                    c2WorldPt(c2SWallSW, -c1HalfW - c2WallT),
+                    c2WorldPt(c2SWallSE, c1HalfW + c2WallT),
+                    c2WorldPt(0, c1HalfW),
+                    c2WorldPt(c2SFloorW, -c1HalfW)
+                ],
+                label: 'BUFFER CORRIDOR 2 SOUTH BEVEL ARMORED WALL',
+                hideLabel: true
+            }
+        );
+
+        // 通道2两扇气密门南北门垛刚体碰撞 (留 63px 净门洞，draw 为空避免遮盖门兜与识别终端)
+        [
+            { name: 'DOOR 3', pt: c2WorldPt(c2SDoor3, 0) },
+            { name: 'DOOR 4', pt: c2WorldPt(c2SDoor4, 0) }
+        ].forEach(d => {
+            const ca = Math.cos(c2Angle), sa = Math.sin(c2Angle);
+            const makeJamb2 = (y1, y2, tag) => ({
+                type: 'poly_wall',
+                points: [
+                    { x: -6, y: y1 },
+                    { x: 6, y: y1 },
+                    { x: 6, y: y2 },
+                    { x: -6, y: y2 }
+                ].map(pt => ({
+                    x: +(d.pt.x + pt.x * ca - pt.y * sa).toFixed(1),
+                    y: +(d.pt.y + pt.x * sa + pt.y * ca).toFixed(1)
+                })),
+                label: `BUFFER ${d.name} ${tag} BULKHEAD JAMB`,
+                hideLabel: true,
+                draw: () => {}
+            });
+            obstacles.push(makeJamb2(-46, -31.5, 'WEST'), makeJamb2(31.5, 46, 'EAST'));
+        });
+
+        // 第二条缓冲通道系统对象 (s 从南端 0 起算；状态完全挂于自身实例，与通道1互不串线)
+        const c2FloorClipLocal = [
+            { x: c2LocalX(0), y: c1HalfW },
+            { x: c2LocalX(c2TotalLen), y: c1HalfW },
+            { x: c2LocalX(c2TotalLen), y: -c1HalfW },
+            { x: c2LocalX(c2SFloorW), y: -c1HalfW }
+        ];
+        const c2DoorwayThresholdLocal = {
+            x: c2LocalX(c2SDoorway - c2DoorwaySpanHalf),
+            y: c1HalfW,
+            w: +(c2DoorwaySpanHalf * 2).toFixed(2),
+            h: c2WallT
+        };
+        const c2FloorWorld = [
+            c2WorldPt(0, c1HalfW),
+            c2WorldPt(c2TotalLen, c1HalfW),
+            c2WorldPt(c2TotalLen, -c1HalfW),
+            c2WorldPt(c2SFloorW, -c1HalfW)
+        ];
+        const c2DeconWorld = [
+            c2WorldPt(c2SDoor3, c1HalfW),
+            c2WorldPt(c2TotalLen, c1HalfW),
+            c2WorldPt(c2TotalLen, -c1HalfW),
+            c2WorldPt(c2SDoor3, -c1HalfW)
+        ];
+        const c2DividerWorld = [
+            c2WorldPt(c2SDoor3, -c1HalfW),
+            c2WorldPt(c2SDoor3, c1HalfW)
+        ];
+        const c2ThresholdWorld = [
+            c2WorldPt(c2SDoorway - c2DoorwaySpanHalf, c1HalfW),
+            c2WorldPt(c2SDoorway + c2DoorwaySpanHalf, c1HalfW),
+            c2WorldPt(c2SDoorway + c2DoorwaySpanHalf, c1HalfW + c2WallT),
+            c2WorldPt(c2SDoorway - c2DoorwaySpanHalf, c1HalfW + c2WallT)
+        ];
+
+        const bufferCorridor2Obj = {
+            id: 'buffer_corridor_system_2',
+            type: 'buffer_corridor_system',
+            cx: c2Center.x,
+            cy: c2Center.y,
+            length: c2TotalLen,
+            width: c1Wid,
+            angle: +c2Angle.toFixed(6),
+            deconSplitS: c2SDoor3,
+            floorClipLocal: c2FloorClipLocal,
+            doorwayThresholdLocal: c2DoorwayThresholdLocal,
+            floorWorldPoly: c2FloorWorld,
+            deconWorldPoly: c2DeconWorld,
+            dividerWorldPts: c2DividerWorld,
+            thresholdWorldPoly: c2ThresholdWorld,
+            door1Id: 'airtight_door_3',
+            door2Id: 'airtight_door_4',
+            sprayTriggerDist: c1Ref ? c1Ref.sprayTriggerDist : 52,
+            sprayDuration: c1Ref ? c1Ref.sprayDuration : 180,
+            direction: null,
+            stage: 'idle',
+            airProgress: 0,
+            liquidProgress: 0,
+            airStatus: 'waiting',
+            liquidStatus: 'waiting',
+            airSpraying: false,
+            liquidSpraying: false,
+            sprayState: 'idle',
+            sprayTimer: 0,
+            lastApproachSide: null,
+            playerWasInDressing: false,
+            airNozzleProps: [],
+            liquidNozzleProps: [],
+            noCollision: true,
+            hideLabel: true,
+            draw: function(ctx) {
+                drawBufferCorridorSystem(ctx, this);
+            }
+        };
+
+        const getCorridor2Ref = () => bufferCorridor2Obj;
+        const c2AirNPos = c2WorldPt(c2SAir, -35.9); // 西侧气流喷嘴组 (朝东喷向通道中线)
+        const c2AirSPos = c2WorldPt(c2SAir, 35.9);  // 东侧气流喷嘴组 (朝西喷向通道中线)
+        const c2LiqNPos = c2WorldPt(c2SLiq, -35.9); // 西侧消毒液喷头组
+        const c2LiqSPos = c2WorldPt(c2SLiq, 35.9);  // 东侧消毒液喷头组
+        const c2GratePos = c2WorldPt(c2SLiq, 0);
+
+        const c2DeconAirN = getBufferDeconAirNozzles(c2AirNPos.x, c2AirNPos.y, c2Angle, true, getCorridor2Ref);
+        const c2DeconAirS = getBufferDeconAirNozzles(c2AirSPos.x, c2AirSPos.y, c2Angle, false, getCorridor2Ref);
+        const c2DeconLiqN = getBufferDeconLiquidNozzles(c2LiqNPos.x, c2LiqNPos.y, c2Angle, true, getCorridor2Ref);
+        const c2DeconLiqS = getBufferDeconLiquidNozzles(c2LiqSPos.x, c2LiqSPos.y, c2Angle, false, getCorridor2Ref);
+        bufferCorridor2Obj.airNozzleProps = [c2DeconAirN, c2DeconAirS];
+        bufferCorridor2Obj.liquidNozzleProps = [c2DeconLiqN, c2DeconLiqS];
+
+        // 通道2更衣区道具 (贴两侧内壁布置并朝向通道中线，留足 48.7~50.1px 中央通路与门洞通行净空)
+        const c2LockersS = +(c2SFloorW + 2.5 + 39.2).toFixed(2);
+        const c2SuitRackS = +(c2LockersS + 39.2 + 1.5 + 43.4).toFixed(2);
+        const c2DoorwayTopS = c2SDoorway + c2DoorwaySpanHalf;
+        const c2SinkS = +(c2DoorwayTopS + 0.8 + 28.7).toFixed(2);
+        const c2MonitorS = +(c2SDoor3 - 12.7 - 0.5 - 31.0).toFixed(2);
+
+        const c2LockersPos = c2WorldPt(c2LockersS, -34.5);
+        const c2SuitRackPos = c2WorldPt(c2SuitRackS, -34.16);
+        const c2SinkPos = c2WorldPt(c2SinkS, 34.85);
+        const c2MonitorPos = c2WorldPt(c2MonitorS, 35.9);
+        const c2Door3Pos = c2WorldPt(c2SDoor3, 0);
+        const c2Door4Pos = c2WorldPt(c2SDoor4, 0);
+
+        props.push(
+            bufferCorridor2Obj,
+            getBufferDressingLockers(c2LockersPos.x, c2LockersPos.y, c2Angle),
+            getBufferDressingSuitRack(c2SuitRackPos.x, c2SuitRackPos.y, c2Angle + Math.PI),
+            getBufferDressingSink(c2SinkPos.x, c2SinkPos.y, c2Angle),
+            getBufferDressingMonitor(c2MonitorPos.x, c2MonitorPos.y, c2Angle + Math.PI),
+            getBufferDeconGrating(c2GratePos.x, c2GratePos.y, c2Angle, getCorridor2Ref),
+            c2DeconAirN,
+            c2DeconAirS,
+            c2DeconLiqN,
+            c2DeconLiqS,
+            getAirtightBlastDoor('airtight_door_3', c2Door3Pos.x, c2Door3Pos.y, c2Angle, false),
+            getAirtightBlastDoor('airtight_door_4', c2Door4Pos.x, c2Door4Pos.y, c2Angle, true),
+            // 12. 西侧三角房无碰撞地面盘管 (直径 24，随解剖组移至 703.3, 987.4；第二、第三解剖组盘管同步对齐)
+            getWestCoiledHoseProp(703.3, 987.4),
+            getWestCoiledHoseProp(694.1, 1387.7),
+            getWestCoiledHoseProp(1043.7, 1616.3)
+        );
 
         // =====================================================================
         // 3. 区域与房间定义 (Zones)
@@ -1441,6 +1566,7 @@ const LEVEL_7_TEST = {
             { x: 1905, y: 1835 },
             { x: 950, y: 920 },
             { x: 950, y: 1835 },
+            { x: 1145, y: 1420 },
             { x: 805, y: 1200 },
             { x: 665, y: 1200 },
             { x: 530, y: 1200 },

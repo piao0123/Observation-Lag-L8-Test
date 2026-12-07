@@ -476,8 +476,8 @@ const LEVEL_LAB = {
 
                     // --- 1. 中间房间地坪底色（2026-11-09 重组 V1：只留中间房间，原三眼地坪改为中间梯形） ---
                     ctx.beginPath();
-                    ctx.moveTo(1055, 470);     // 中室西北角
-                    ctx.lineTo(2145, 470);     // 中室东北角
+                    ctx.moveTo(1055, 483);     // 中室西北角（2026-12-05：顶边 470→483，与顶部装甲墙顶边对齐，消墙上方 13px 地坪残影）
+                    ctx.lineTo(2145, 483);     // 中室东北角
                     ctx.lineTo(1896, 1960);    // 中室东南角
                     ctx.lineTo(1304, 1960);    // 中室西南角
                     ctx.closePath();
@@ -504,8 +504,8 @@ const LEVEL_LAB = {
                     }
                     ctx.save();
                     ctx.beginPath();
-                    ctx.moveTo(1055, 470);     // 中室西北角
-                    ctx.lineTo(2145, 470);     // 中室东北角
+                    ctx.moveTo(1055, 483);     // 中室西北角（同上，顶边与装甲墙对齐）
+                    ctx.lineTo(2145, 483);     // 中室东北角
                     ctx.lineTo(1896, 1960);    // 中室东南角
                     ctx.lineTo(1304, 1960);    // 中室西南角
                     ctx.closePath();
