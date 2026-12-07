@@ -79,7 +79,8 @@ function getCurrentLevelId() {
     return 'level1_airport';
 }
 
-const LEVEL_TARGET_WAVES = [3, 3, 3, 4, 4, 4, 5, 5, 1];
+// 按当前关卡顺序（levelManager.getLevels）：0 地狱，1 机场，2 银行，3 游艇，4 酒店，5 车站，6 列车，7 指挥中心，8 测试；改顺序时此表须同序移动
+const LEVEL_TARGET_WAVES = [3, 3, 4, 4, 4, 3, 5, 5, 1];
 
 // L8 检查模式（2026-11-11，用户：L7 的无敌移除、恢复正常，L8 的不变；原 L7/L8 检查模式见 Record 016）。
 // 验收完把这里改回 false 即可恢复正常（只影响 level7_test）。
@@ -108,9 +109,9 @@ const WEAPONS = {
     PISTOL:         { id: 2, name: "手枪",       nameEn: "Pistol", range: 450, cooldown: 11, damage: 34, speed: 16, radius: 4.0, type: 'bullet' },
     SMG:            { id: 3, name: "冲锋枪",     nameEn: "SMG", range: 380, cooldown: 6,  damage: 16, speed: 18, radius: 2.8, type: 'bullet' },
     SNIPER:         { id: 4, name: "狙击枪",     nameEn: "Sniper", range: 1100,cooldown: 45, damage: 140,speed: 26, radius: 3.0, type: 'bullet' },
-    GRENADE:        { id: 5, name: "手榴弹",     nameEn: "Grenade", range: 400, cooldown: 65, damage: 130,speed: 9,  radius: 6.0, type: 'grenade', blastRadius: 120 },
+    GRENADE:        { id: 5, name: "手雷",     nameEn: "Grenade", range: 400, cooldown: 65, damage: 130,speed: 9,  radius: 6.0, type: 'grenade', blastRadius: 120 },
     MACHINE_GUN:    { id: 6, name: "机枪",       nameEn: "Machine Gun", range: 800, cooldown: 7,  damage: 42, speed: 19, radius: 4.0, type: 'bullet' },
-    UAV:            { id: 7, name: "UAV空袭",    nameEn: "UAV Strike", range: 2000,cooldown: 20, damage: 99999,speed:30, radius: 10.0, type: 'uav', blastRadius: 180 },
+    UAV:            { id: 7, name: "UAV打击",    nameEn: "UAV Strike", range: 2000,cooldown: 20, damage: 99999,speed:30, radius: 10.0, type: 'uav', blastRadius: 180 },
     TRIPLE_SHOTGUN: { id: 8, name: "重型三管猎枪", nameEn: "Triple Shotgun", range: 380, cooldown: 35, damage: 32, pellets: 12, spread: 0.28, speed: 20, radius: 3.8, type: 'shotgun' },
     RUNE_SCYTHE:    { id: 9, name: "符文光镰",   nameEn: "Rune Scythe", range: 560, cooldown: 36, damage: 88, speed: 15, radius: 16, type: 'rune_scythe' },
     LAVA_CIRCLE:    { id: 10, name: "地狱熔岩阵", nameEn: "Lava Circle", range: 680, cooldown: 65, damage: 170, radius: 95, type: 'lava_circle' },
@@ -303,9 +304,9 @@ function pauseInfiniteBlindZone() {
     if (typeof addLog === 'function') {
         const secLeft = (level0InfiniteBlindTimer / 60).toFixed(1);
         if (totalSettled > 0) {
-            addLog(`⚡ [全图盲区暂停/结算] 剩余 ${secLeft}s，结算盲区延迟伤害 (${totalSettled} 个敌人)`);
+            addLog(`⚡ [无限盲区暂停/结算] 剩余 ${secLeft}s，结算盲区延迟伤害 (${totalSettled} 个敌人)`);
         } else {
-            addLog(`⏸ [全图盲区已暂停] 剩余 ${secLeft}s (按 Space 或 8 键可随时重新开启)`);
+            addLog(`⏸ [无限盲区已暂停] 剩余 ${secLeft}s (按 Space 或 8 键可随时重新开启)`);
         }
     }
 }
@@ -317,14 +318,14 @@ function resumeInfiniteBlindZone() {
     level0InfiniteBlindPaused = false;
     if (level0StreakCount >= 7) {
         level0StreakCount = 0;
-        if (typeof addLog === 'function') addLog("⚡ [连杀数重置] 全图盲区开启，连杀数归零");
+        if (typeof addLog === 'function') addLog("⚡ [连杀数重置] 无限盲区开启，连杀数归零");
     }
     if (typeof soundManager !== 'undefined') {
         soundManager.playBlindZone();
     }
     if (typeof addLog === 'function') {
         const secLeft = (level0InfiniteBlindTimer / 60).toFixed(1);
-        addLog(`⚡ [全图盲区已手动开启] 剩余 ${secLeft}s`);
+        addLog(`⚡ [无限盲区已手动开启] 剩余 ${secLeft}s`);
     }
 }
 
@@ -366,7 +367,7 @@ function activateLevel0KillstreakReward(num) {
             if (typeof addLog === 'function') addLog(`❌ [机枪] 未解锁！需 3 连杀 (当前: ${level0StreakCount}/3)`);
         }
     } else if (num === 2) {
-        // UAV 打击 (5 连杀) -> 5 次爆破打击
+        // UAV打击 (5 连杀) -> 5 次打击
         if (level0StreakCount >= 5 || level0UavAmmo > 0) {
             if (!unlockedWeapons.includes(WEAPONS.UAV.id)) {
                 unlockedWeapons.push(WEAPONS.UAV.id);
@@ -375,20 +376,20 @@ function activateLevel0KillstreakReward(num) {
                 if (level0StreakCount >= 5 && level0UavFirstUseDone) {
                     level0UavAmmo += 5;
                     level0UavFirstUseDone = false;
-                    if (typeof addLog === 'function') addLog(`⚡ [再次解锁连杀] 补充 5 次 UAV 爆破打击！(当前次数: ${level0UavAmmo})`);
+                    if (typeof addLog === 'function') addLog(`⚡ [再次解锁连杀] 补充 5 次 UAV打击！(当前次数: ${level0UavAmmo})`);
                     createExplosion(player.x, player.y, 22, '#00E5FF');
                 } else {
-                    if (typeof addLog === 'function') addLog(`UAV 打击准备中 (当前剩余: ${level0UavAmmo} 次)`);
+                    if (typeof addLog === 'function') addLog(`UAV打击准备中 (当前剩余: ${level0UavAmmo} 次)`);
                 }
             } else {
                 if (level0UavAmmo <= 0 && level0StreakCount >= 5) {
                     level0UavAmmo = 5;
                     level0UavFirstUseDone = false;
-                    if (typeof addLog === 'function') addLog("⚡ 已装备 [UAV打击] (5次爆破)。首次打击时将重置连杀数");
+                    if (typeof addLog === 'function') addLog("⚡ 已装备 [UAV打击] (5次打击)。首次打击时将重置连杀数");
                 } else if (level0UavAmmo > 0 && level0StreakCount >= 5 && level0UavFirstUseDone) {
                     level0UavAmmo += 5;
                     level0UavFirstUseDone = false;
-                    if (typeof addLog === 'function') addLog(`⚡ 再次达到 5 连杀！装备 UAV 并补充 5 次爆破打击 (当前: ${level0UavAmmo})`);
+                    if (typeof addLog === 'function') addLog(`⚡ 再次达到 5 连杀！装备 UAV打击并补充 5 次打击 (当前: ${level0UavAmmo})`);
                 } else {
                     if (typeof addLog === 'function') addLog(`装备 UAV打击 (剩余次数: ${level0UavAmmo})`);
                 }
@@ -399,13 +400,13 @@ function activateLevel0KillstreakReward(num) {
             if (typeof addLog === 'function') addLog(`❌ [UAV打击] 未解锁！需 5 连杀 (当前: ${level0StreakCount}/5)`);
         }
     } else if (num === 3) {
-        // 全图无限盲区 (7 连杀) -> 选中仅就绪，开启需手动操作 (开启时才扣除连杀数)
+        // 无限盲区 (7 连杀) -> 选中仅就绪，开启需手动操作 (开启时才扣除连杀数)
         if (level0InfiniteBlindTimer > 0) {
             if (level0StreakCount >= 7) {
                 level0InfiniteBlindTimer = 420; // 刷新 7 秒
                 level0InfiniteBlindPaused = true;
                 blindActive = false;
-                if (typeof addLog === 'function') addLog("⚡ 再次达到 7 连杀！刷新 [全图无限盲区] 预备时间为 7 秒！(按 Space 键或 8 键开启)");
+                if (typeof addLog === 'function') addLog("⚡ 再次达到 7 连杀！刷新 [无限盲区] 预备时间为 7 秒！(按 Space 键或 8 键开启)");
                 createExplosion(player.x, player.y, 28, '#E024FF');
             } else {
                 if (blindActive) {
@@ -418,10 +419,10 @@ function activateLevel0KillstreakReward(num) {
             level0InfiniteBlindTimer = 420; // 7秒 (420帧)
             level0InfiniteBlindPaused = true;
             blindActive = false;
-            if (typeof addLog === 'function') addLog("⚡ 已选中 [全图无限盲区] (7秒就绪)！(按 Space 键或 8 键手动开启)");
+            if (typeof addLog === 'function') addLog("⚡ 已选中 [无限盲区] (7秒就绪)！(按 Space 键或 8 键手动开启)");
             createExplosion(player.x, player.y, 28, '#E024FF');
         } else {
-            if (typeof addLog === 'function') addLog(`❌ [全图无限盲区] 未解锁！需 7 连杀 (当前: ${level0StreakCount}/7)`);
+            if (typeof addLog === 'function') addLog(`❌ [无限盲区] 未解锁！需 7 连杀 (当前: ${level0StreakCount}/7)`);
         }
     }
 }
@@ -613,6 +614,77 @@ var enemies = [];
 let cachedVisionSegments = null;
 let cachedVisionFrame = -1;
 let currentFrameCount = 0;
+// 2026-11-29 第三轮优化：视线段跨帧校验和缓存（障碍物/道具静态时不再每帧重建约 400 个线段对象）
+let cachedVisionChecksum = null;
+function _visionMix(h, n) { return (((h * 31) | 0) + (n | 0)) | 0; }
+function _visionMixStr(h, s) {
+    if (!s) return (h * 31) | 0;
+    for (let i = 0; i < s.length; i++) h = (((h * 31) | 0) + s.charCodeAt(i)) | 0;
+    return h;
+}
+function _visionMixGeom(h, o) {
+    if (o.points && Array.isArray(o.points)) {
+        h = _visionMix(h, o.points.length);
+        for (let k = 0; k < o.points.length; k++) {
+            const p = o.points[k];
+            if (!p) continue;
+            h = _visionMix(h, Math.round(p.x * 10));
+            h = _visionMix(h, Math.round(p.y * 10));
+        }
+    } else if (o.circle) {
+        h = _visionMix(h, Math.round(o.circle.cx * 10));
+        h = _visionMix(h, Math.round(o.circle.cy * 10));
+        h = _visionMix(h, Math.round(o.circle.radius * 10));
+    } else if (o.arc) {
+        h = _visionMix(h, Math.round(o.arc.cx * 10));
+        h = _visionMix(h, Math.round(o.arc.cy * 10));
+        h = _visionMix(h, Math.round(o.arc.radius * 10));
+        h = _visionMix(h, Math.round((o.arc.thickness || 14) * 10));
+        h = _visionMix(h, Math.round((o.arc.startAngle || 0) * 100));
+        h = _visionMix(h, Math.round((o.arc.endAngle || 0) * 100));
+    } else if (o.x !== undefined && o.w !== undefined && o.h !== undefined) {
+        h = _visionMix(h, Math.round(o.x * 10));
+        h = _visionMix(h, Math.round(o.y * 10));
+        h = _visionMix(h, Math.round(o.w * 10));
+        h = _visionMix(h, Math.round(o.h * 10));
+    }
+    return h;
+}
+// 校验和覆盖全部影响线段生成的输入：关卡、障碍物类型+几何、道具类型/label/noCollision/开合度+几何（含 cx/cy，圆形控制台缓存由其派生）
+function computeVisionChecksum() {
+    let h = 7;
+    h = _visionMixStr(h, (typeof getCurrentLevelId === 'function') ? getCurrentLevelId() : '');
+    if (typeof obstacles !== 'undefined' && Array.isArray(obstacles)) {
+        h = _visionMix(h, obstacles.length);
+        for (let i = 0; i < obstacles.length; i++) {
+            const obs = obstacles[i];
+            if (!obs) continue;
+            h = _visionMixStr(h, obs.type);
+            h = _visionMixGeom(h, obs);
+        }
+    }
+    if (typeof props !== 'undefined' && Array.isArray(props)) {
+        h = _visionMix(h, props.length);
+        for (let i = 0; i < props.length; i++) {
+            const p = props[i];
+            if (!p) continue;
+            h = _visionMixStr(h, p.type);
+            if (p.label) h = _visionMixStr(h, p.label);
+            h = _visionMix(h, p.noCollision ? 1 : 0);
+            if (p.openProgress !== undefined) h = _visionMix(h, Math.round(p.openProgress * 20));
+            if (typeof p.cx === 'number') h = _visionMix(h, Math.round(p.cx * 10));
+            if (typeof p.cy === 'number') h = _visionMix(h, Math.round(p.cy * 10));
+            h = _visionMixGeom(h, p);
+        }
+    }
+    return h;
+}
+
+// 2026-11-29 第三轮优化：视锥计算复用对象（每帧约 500–2000 个临时对象 → 0；
+// 调用链无重入：drawTacticalFOV/getVisionConePolygon/isLineBlockedByVision 互不嵌套调用）
+const _fovRay = { x: 0, y: 0, dx: 0, dy: 0 };
+const _fovHit = { x: 0, y: 0, param: 0 };
+const _fovSegScratch = [];
 
 function setMapData(obs, sec, prp, zns, way, cam, lsr) {
     obstacles = obs || [];
@@ -624,6 +696,7 @@ function setMapData(obs, sec, prp, zns, way, cam, lsr) {
     lasers = lsr || [];
     cachedVisionSegments = null;
     cachedVisionFrame = -1;
+    cachedVisionChecksum = null;
     if (typeof navWaypointAdjacency !== 'undefined') navWaypointAdjacency = null;
     navGrid = null;
     window.obstacles = obstacles;
@@ -710,7 +783,7 @@ function resizeCanvas() {
 }
 window.addEventListener('resize', resizeCanvas);
 
-function getRayIntersection(ray, segment) {
+function getRayIntersection(ray, segment, out) {
     const r_px = ray.x, r_py = ray.y, r_dx = ray.dx, r_dy = ray.dy;
     const s_px = segment.x1, s_py = segment.y1, s_dx = segment.x2 - segment.x1, s_dy = segment.y2 - segment.y1;
 
@@ -730,11 +803,25 @@ function getRayIntersection(ray, segment) {
     }
 
     if (T1 < 0) return null;
+    // 2026-11-29：可选 out 复用对象，调用方传 _fovHit 时不分配新对象；不传时行为与原来一致
+    if (out) {
+        out.x = r_px + r_dx * T1;
+        out.y = r_py + r_dy * T1;
+        out.param = T1;
+        return out;
+    }
     return { x: r_px + r_dx * T1, y: r_py + r_dy * T1, param: T1 };
 }
 
 function getVisionBlockingSegments() {
     if (cachedVisionSegments && cachedVisionFrame === currentFrameCount) {
+        return cachedVisionSegments;
+    }
+    // 2026-11-29 第三轮优化：跨帧校验和——输入未变时直接复用上帧线段，不重建；
+    // 校验只在帧号变化后算一次（本函数每帧被调多次，帧内仍走上面的快路径）
+    const checksum = computeVisionChecksum();
+    if (cachedVisionSegments && cachedVisionChecksum !== null && cachedVisionChecksum === checksum) {
+        cachedVisionFrame = currentFrameCount;
         return cachedVisionSegments;
     }
     const segments = [];
@@ -862,6 +949,7 @@ function getVisionBlockingSegments() {
     }
     cachedVisionSegments = segments;
     cachedVisionFrame = currentFrameCount;
+    cachedVisionChecksum = checksum;
     return segments;
 }
 
@@ -882,14 +970,18 @@ function drawTacticalFOV(x, y, angle, fovAngle, maxDist, fillColor, strokeColor)
         return;
     }
     const allSegments = getVisionBlockingSegments();
-    
+
     // Filter segments to only those within range of this field of view to vastly improve performance
-    const segments = (Array.isArray(allSegments) ? allSegments : []).filter(seg => {
-        if (!seg) return false;
-        if (seg.maxX < x - safeMaxDist - 10 || seg.minX > x + safeMaxDist + 10) return false;
-        if (seg.maxY < y - safeMaxDist - 10 || seg.minY > y + safeMaxDist + 10) return false;
-        return true;
-    });
+    // 2026-11-29：复用 scratch 数组，替代每锥 filter 新数组
+    const segments = _fovSegScratch;
+    segments.length = 0;
+    for (let s = 0; s < allSegments.length; s++) {
+        const seg = allSegments[s];
+        if (!seg) continue;
+        if (seg.maxX < x - safeMaxDist - 10 || seg.minX > x + safeMaxDist + 10) continue;
+        if (seg.maxY < y - safeMaxDist - 10 || seg.minY > y + safeMaxDist + 10) continue;
+        segments.push(seg);
+    }
 
     const rayCount = 64;
     const startAngle = safeAngle - safeFovAngle / 2;
@@ -902,21 +994,24 @@ function drawTacticalFOV(x, y, angle, fovAngle, maxDist, fillColor, strokeColor)
 
         for (let i = 0; i <= rayCount; i++) {
             const a = startAngle + step * i;
-            const ray = { x: x, y: y, dx: Math.cos(a) * safeMaxDist, dy: Math.sin(a) * safeMaxDist };
+            // 2026-11-29：复用模块级 ray 对象与命中 out 对象；命中坐标立即拷到局部标量
+            _fovRay.x = x; _fovRay.y = y;
+            _fovRay.dx = Math.cos(a) * safeMaxDist; _fovRay.dy = Math.sin(a) * safeMaxDist;
 
-            let closestHit = null;
+            let closestX = 0, closestY = 0;
             let minParam = 1;
 
             for (let j = 0; j < segments.length; j++) {
-                const hit = getRayIntersection(ray, segments[j]);
+                const hit = getRayIntersection(_fovRay, segments[j], _fovHit);
                 if (hit && hit.param < minParam) {
                     minParam = hit.param;
-                    closestHit = hit;
+                    closestX = hit.x;
+                    closestY = hit.y;
                 }
             }
 
-            const targetX = closestHit ? closestHit.x : x + ray.dx;
-            const targetY = closestHit ? closestHit.y : y + ray.dy;
+            const targetX = (minParam < 1) ? closestX : x + _fovRay.dx;
+            const targetY = (minParam < 1) ? closestY : y + _fovRay.dy;
             ctx.lineTo(targetX, targetY);
         }
 
@@ -937,13 +1032,18 @@ function drawTacticalFOV(x, y, angle, fovAngle, maxDist, fillColor, strokeColor)
 
 function getVisionConePolygon(originX, originY, angle, fovAngle, maxDist, segments, rayCount) {
     if (!segments) segments = getVisionBlockingSegments();
-    
+
     // Filter segments to only those within range of this field of view to vastly improve performance
-    const filteredSegments = segments.filter(seg => {
-        if (seg.maxX < originX - maxDist - 10 || seg.minX > originX + maxDist + 10) return false;
-        if (seg.maxY < originY - maxDist - 10 || seg.minY > originY + maxDist + 10) return false;
-        return true;
-    });
+    // 2026-11-29：复用 scratch 数组，替代每锥 filter 新数组
+    const filteredSegments = _fovSegScratch;
+    filteredSegments.length = 0;
+    for (let s = 0; s < segments.length; s++) {
+        const seg = segments[s];
+        if (!seg) continue;
+        if (seg.maxX < originX - maxDist - 10 || seg.minX > originX + maxDist + 10) continue;
+        if (seg.maxY < originY - maxDist - 10 || seg.minY > originY + maxDist + 10) continue;
+        filteredSegments.push(seg);
+    }
 
     if (!rayCount) rayCount = 64;
     const startAngle = angle - fovAngle / 2;
@@ -952,21 +1052,24 @@ function getVisionConePolygon(originX, originY, angle, fovAngle, maxDist, segmen
 
     for (let i = 0; i <= rayCount; i++) {
         const a = startAngle + step * i;
-        const ray = { x: originX, y: originY, dx: Math.cos(a) * maxDist, dy: Math.sin(a) * maxDist };
+        // 2026-11-29：复用模块级 ray 对象与命中 out 对象；命中坐标立即拷到局部标量
+        _fovRay.x = originX; _fovRay.y = originY;
+        _fovRay.dx = Math.cos(a) * maxDist; _fovRay.dy = Math.sin(a) * maxDist;
 
-        let closestHit = null;
+        let closestX = 0, closestY = 0;
         let minParam = 1;
 
         for (let j = 0; j < filteredSegments.length; j++) {
-            const hit = getRayIntersection(ray, filteredSegments[j]);
+            const hit = getRayIntersection(_fovRay, filteredSegments[j], _fovHit);
             if (hit && hit.param < minParam) {
                 minParam = hit.param;
-                closestHit = hit;
+                closestX = hit.x;
+                closestY = hit.y;
             }
         }
 
-        const targetX = closestHit ? closestHit.x : originX + ray.dx;
-        const targetY = closestHit ? closestHit.y : originY + ray.dy;
+        const targetX = (minParam < 1) ? closestX : originX + _fovRay.dx;
+        const targetY = (minParam < 1) ? closestY : originY + _fovRay.dy;
         poly.push({ x: targetX, y: targetY });
     }
     return poly;
@@ -1836,7 +1939,7 @@ function selectNextWaypoint(e) {
     e.navBiasTimer = 0;
 }
 
-// 暗幕干扰者 (Jammer) 局部盲区触发函数
+// 干扰者 (Jammer) 盲区触发函数
 function triggerJammerBlind(jammer, reason = 'triggered') {
     if (!jammer || !jammer.isJammer || jammer.hp <= 0) return;
     if (jammer.jammerBlindActive || (jammer.jammerBlindCooldown && jammer.jammerBlindCooldown > 0)) return;
@@ -1856,13 +1959,13 @@ function triggerJammerBlind(jammer, reason = 'triggered') {
         createExplosion(jammer.x, jammer.y, 16, '#C084FC');
     }
     if (reason === 'damage') {
-        if (typeof addLog === 'function') addLog("⚠️ 暗幕干扰者遭受攻击，紧急发动局部盲区并战术变轨闪避！");
+        if (typeof addLog === 'function') addLog("⚠️ 干扰者遭受攻击，紧急发动盲区并战术变轨闪避！");
     } else if (reason === 'proximity') {
-        if (typeof addLog === 'function') addLog("⚠️ 诱敌深入！暗幕干扰者近身瞬间引爆局部盲区！");
+        if (typeof addLog === 'function') addLog("⚠️ 诱敌深入！干扰者近身瞬间引爆盲区！");
     }
 }
 
-// V7（2026-11-10）：L7 特殊敌人盲区诱捕——只在玩家近身时触发（无受击/开场触发），翡翠色；
+// V7（2026-11-10）：L7 特种兵盲区诱捕——只在玩家近身时触发（无受击/开场触发），翡翠色；
 // 与干扰者盲区共用同一套字段（jammerBlind*）与判定（inJammerBlindZone），颜色与文案单独走翡翠。
 function triggerSpecialBlind(enemy, reason = 'proximity') {
     if (!enemy || !enemy.isSpecial || enemy.hp <= 0) return;
@@ -1882,11 +1985,11 @@ function triggerSpecialBlind(enemy, reason = 'proximity') {
         createExplosion(enemy.x, enemy.y, 16, '#10b981');
     }
     if (reason === 'proximity') {
-        if (typeof addLog === 'function') addLog("⚠️ 诱捕！特殊敌人近身瞬间引爆翡翠盲区！");
+        if (typeof addLog === 'function') addLog("⚠️ 诱捕！特种兵近身瞬间引爆盲区！");
     }
 }
 
-// V7（2026-11-10）：特殊敌人的圆形虚线框——玩家在框内无法发动自己的盲区
+// V7（2026-11-10）：特种兵的干扰区——玩家在框内无法发动自己的盲区
 const SPECIAL_NOBLIND_RADIUS = 200;
 function isPlayerInSpecialNoBlindCircle() {
     if (typeof enemies === 'undefined' || !enemies || typeof player === 'undefined' || !player) return null;
@@ -2090,18 +2193,92 @@ function isLineBlockedByVision(fromX, fromY, toX, toY) {
     if (!segments || segments.length === 0) return false;
     const minX = Math.min(fromX, toX), maxX = Math.max(fromX, toX);
     const minY = Math.min(fromY, toY), maxY = Math.max(fromY, toY);
-    const ray = { x: fromX, y: fromY, dx: toX - fromX, dy: toY - fromY };
+    // 2026-11-29：复用模块级 ray/hit 对象，不再每调新建
+    _fovRay.x = fromX; _fovRay.y = fromY;
+    _fovRay.dx = toX - fromX; _fovRay.dy = toY - fromY;
     for (let j = 0; j < segments.length; j++) {
         const seg = segments[j];
         if (!seg) continue;
         if (seg.maxX < minX || seg.minX > maxX || seg.maxY < minY || seg.minY > maxY) continue;
-        const hit = getRayIntersection(ray, seg);
+        const hit = getRayIntersection(_fovRay, seg, _fovHit);
         if (hit && hit.param < 1 - 1e-6) return true;
     }
     return false;
 }
 function isCameraLineBlocked(fromX, fromY, toX, toY) {
     return isLineBlockedByVision(fromX, fromY, toX, toY);
+}
+
+// 2026-11-29 第三轮优化：玩家→敌人的视线段检测每敌每帧只算一次（渲染 inSight 与榴弹锁定共用，
+// 同帧、同方向、同端点，结果相同）。update 侧 checkVisible 是敌人→玩家方向，
+// isLineBlockedByVision 的端点 param<1-1e-6 判定在反向时不完全对称，故不跨方向共用。
+// 2026-11-29 第三轮优化：Jammer 盲区渐变盘与特种兵翡翠环预渲染成 sprite（每帧贴图，
+// 替代每帧 createRadialGradient 大面积填充与带 shadowBlur 的描边；
+// 脉冲环/时长弧/倒计时文字是动态的，仍每帧画）
+const __jammerDiscSprites = {};
+function getJammerDiscSprite(isSpecial, rad) {
+    const key = (isSpecial ? 'S' : 'J') + '_' + Math.round(rad);
+    let spr = __jammerDiscSprites[key];
+    if (spr) return spr;
+    const pad = 4;
+    const size = Math.ceil(rad * 2) + pad * 2;
+    const off = document.createElement('canvas');
+    off.width = size; off.height = size;
+    const octx = off.getContext('2d');
+    const cx = size / 2, cy = size / 2;
+    const grad = octx.createRadialGradient(cx, cy, rad * 0.1, cx, cy, rad);
+    if (isSpecial) {
+        grad.addColorStop(0, 'rgba(2, 18, 12, 0.98)');
+        grad.addColorStop(0.65, 'rgba(4, 36, 24, 0.95)');
+        grad.addColorStop(0.88, 'rgba(6, 60, 40, 0.90)');
+        grad.addColorStop(1, 'rgba(16, 120, 80, 0.75)');
+    } else {
+        grad.addColorStop(0, 'rgba(12, 4, 22, 0.98)');
+        grad.addColorStop(0.65, 'rgba(26, 8, 44, 0.95)');
+        grad.addColorStop(0.88, 'rgba(48, 14, 80, 0.90)');
+        grad.addColorStop(1, 'rgba(74, 20, 120, 0.75)');
+    }
+    octx.fillStyle = grad;
+    octx.beginPath();
+    octx.arc(cx, cy, rad, 0, Math.PI * 2);
+    octx.fill();
+    spr = { canvas: off, half: size / 2 };
+    __jammerDiscSprites[key] = spr;
+    return spr;
+}
+let __specialRingSprite = null;
+function getSpecialRingSprite() {
+    if (__specialRingSprite) return __specialRingSprite;
+    const R = SPECIAL_NOBLIND_RADIUS;
+    const pad = 16; // 盖住 shadowBlur=8 的外溢
+    const size = Math.ceil(R * 2) + pad * 2;
+    const off = document.createElement('canvas');
+    off.width = size; off.height = size;
+    const octx = off.getContext('2d');
+    const cx = size / 2, cy = size / 2;
+    octx.fillStyle = 'rgba(16, 185, 129, 0.05)';
+    octx.beginPath();
+    octx.arc(cx, cy, R, 0, Math.PI * 2);
+    octx.fill();
+    octx.strokeStyle = '#10b981';
+    octx.shadowColor = '#059669';
+    octx.shadowBlur = 8;
+    octx.lineWidth = 2;
+    octx.setLineDash([8, 6]);
+    octx.beginPath();
+    octx.arc(cx, cy, R, 0, Math.PI * 2);
+    octx.stroke();
+    octx.setLineDash([]);
+    __specialRingSprite = { canvas: off, half: size / 2 };
+    return __specialRingSprite;
+}
+
+function getLosToPlayerCached(e) {
+    if (e.__losFrame === currentFrameCount && typeof e.__losToPlayer === 'boolean') return e.__losToPlayer;
+    const los = canSee(player.x, player.y, e.x, e.y) && !isLineBlockedByVision(player.x, player.y, e.x, e.y);
+    e.__losToPlayer = los;
+    e.__losFrame = currentFrameCount;
+    return los;
 }
 
 function isInFOV(target) {
@@ -2209,7 +2386,7 @@ function triggerGlobalAlarm(sourceX, sourceY, customTextZh, customTextEn) {
         } else if (levelId === 'level3_bank') {
             banner.innerText = isEn ? "🚨 VAULT SECURITY ALARM - BANK IN FULL LOCKDOWN 🚨" : "🚨 金库安全警报 - 中央银行已进入全面封锁 🚨";
         } else if (levelId === 'level2_subway') {
-            banner.innerText = isEn ? "🚨 STATION SECURITY ALARM - SUBWAY IN FULL LOCKDOWN 🚨" : "🚨 地铁安全警报 - 地铁站已进入全面封锁 🚨";
+            banner.innerText = isEn ? "🚨 STATION SECURITY ALARM - CENTRAL STATION IN FULL LOCKDOWN 🚨" : "🚨 中央车站安全警报 - 中央车站已进入全面封锁 🚨";
         } else if (levelId === 'level4_yacht') {
             banner.innerText = isEn ? "🚨 VESSEL SECURITY ALARM - YACHT IN FULL LOCKDOWN 🚨" : "🚨 游艇安全警报 - 游艇全舰进入全面封锁 🚨";
         } else if (levelId === 'level7_lab' || levelId === 'level7_test') {
@@ -2318,7 +2495,7 @@ function spawnWave() {
                     deathAlpha: 1.0
                 });
             });
-            addLog("🔥 地狱关卡 [第 1 波] - 6 名地狱先锋恶魔已分区分片进驻要塞，保持戒备！");
+            addLog("🔥 地狱关卡 [第 1 波] - 6 名恶魔已分区分片进驻要塞，保持戒备！");
             return;
         } else if (wave === 2) {
             // 第 2 波：7 只恶魔 + 3 只地狱三头犬 (分区域各 1 只三头犬巡逻)
@@ -2410,7 +2587,7 @@ function spawnWave() {
                 });
             });
 
-            addLog("🔥 地狱关卡 [第 2 波] - 3 只双层高密护盾【地狱三头犬】(CERBERUS) 分别镇守冰狱、熔岩与祭坛三区！");
+            addLog("🔥 地狱关卡 [第 2 波] - 3 只携敌方防弹衣的【地狱三头犬】(Cerberus) 分别镇守冰狱、熔岩与祭坛三区！");
             return;
         } else {
             // 第 3 波及后续：8 只恶魔 + 4 只地狱三头犬 (分区域有序部署)
@@ -2602,10 +2779,10 @@ function spawnWave() {
         }
 
         // 敌人类型与波次刷新逻辑：
-        // 1. level0_test 为专有恶魔关卡，不生成观察者与暗幕者
-        // 2. 正式关卡第 3 波起刷新观察者 (Observer - 圆形护盾)
-        // 3. 正式关卡第 5 波及以后起，刷新新型暗幕者 (Jammer - 拥有半弧形一次性护盾与局部盲区技能)
-        // 4. level7_test 只用新敌人：特工 = 默认敌人（多数），原默认敌人 = 特殊敌人（少数，带盲区诱捕与虚线框）；
+        // 1. level0_test 为专有恶魔关卡，不生成观察者与干扰者
+        // 2. 正式关卡第 3 波起刷新观察者 (Observer - 敌方护盾)
+        // 3. 正式关卡第 5 波及以后起，刷新新型干扰者 (Jammer - 拥有敌方护盾与盲区技能)
+        // 4. level7_test 只用新敌人：特工 = 默认敌人（多数），原默认敌人 = 特种兵（少数，带盲区诱捕与虚线框）；
         //    旧干扰者/观察者均为遗留，测试关卡不再刷新（2026-11-09 用户定）
         // 5. level7_lab 同测试关卡：L7/L8 统一刷怪规律（V7，2026-11-10），旧干扰者/观察者不再在 L7 出现（2026-11-09 用户定）
         let isJammerEnemy = false;
@@ -2615,7 +2792,7 @@ function spawnWave() {
         let isSpecialEnemy = false;
 
         if (levelId === 'level7_lab' || levelId === 'level7_test') {
-            // V7（2026-11-10）：角色互换——特工 = 默认敌人（多数），原默认敌人 = 特殊敌人（少数，前 specialCount 只）；旧干扰者/观察者不再在 L7/L8 出现
+            // V7（2026-11-10）：角色互换——特工 = 默认敌人（多数），原默认敌人 = 特种兵（少数，前 specialCount 只）；旧干扰者/观察者不再在 L7/L8 出现
             if (i < l78SpecialCount) {
                 isSpecialEnemy = true;
                 isDefaultEnemy = true;
@@ -2625,7 +2802,7 @@ function spawnWave() {
             }
         } else if (levelId !== 'level0_test') {
             if (wave >= 5) {
-                // 第 5 波及以后：首名敌人必为暗幕者，其余敌人有 35% 几率刷新暗幕者，30% 几率刷新观察者
+                // 第 5 波及以后：首名敌人必为干扰者，其余敌人有 35% 几率刷新干扰者，30% 几率刷新观察者
                 if (i === 0 || Math.random() < 0.35) {
                     isJammerEnemy = true;
                 } else if (Math.random() < 0.45) {
@@ -2638,9 +2815,9 @@ function spawnWave() {
             }
         }
 
-        // 暗幕者登场盲区：开场直接发动概率调低至 8%，成为极少见的特例战局惊喜
+        // 干扰者登场盲区：开场直接发动概率调低至 8%，成为极少见的特例战局惊喜
         const startWithBlind = isJammerEnemy && (Math.random() < 0.08);
-        // V7：特殊敌人血量 70、特工 80（均低于普通关卡敌人 100）；特殊敌人保留 80 点一次性半弧盾，特工无盾
+        // V7：特种兵血量 70、特工 80（均低于普通关卡敌人 100）；特种兵保留 80 点一次性半弧盾，特工无盾
         const l78Hp = isSpecialEnemy ? 70 : (isSuitedEnemy ? 80 : 100);
         const newEnemy = {
             id: i, x: spawnX, y: spawnY, angle: Math.PI, hp: l78Hp, maxHp: l78Hp,
@@ -2676,7 +2853,7 @@ function spawnWave() {
     }
     let logWaveText = `第 ${wave} 波开始，检测到 ${count} 名敌军。`;
     if (wave >= 5 && levelId !== 'level0_test' && levelId !== 'level7_lab' && levelId !== 'level7_test') {
-        logWaveText += " ⚠️ 侦测到高危暗幕干扰者 (Jammer)！";
+        logWaveText += " ⚠️ 侦测到干扰者 (Jammer)！";
     }
     addLog(logWaveText);
 }
@@ -2787,15 +2964,6 @@ window.addEventListener('keydown', e => {
             }
         }
     }
-    // L7/L8 防毒面具状态切换（2026-11-09，Record 017 扩展到 L7）：按 G 在默认 / 防毒面具状态间切换（只在 L7/L8 生效）
-    if (e.code === 'KeyG') {
-        if (typeof getCurrentLevelId === 'function' && (getCurrentLevelId() === 'level7_lab' || getCurrentLevelId() === 'level7_test')) {
-            const next = (typeof player !== 'undefined' && player.modelVariant === 'gasmask') ? 'default' : 'gasmask';
-            setPlayerModelVariant(next);
-            if (typeof addLog === 'function') addLog(next === 'gasmask' ? '😷 已切换至防毒面具状态' : '已切换回默认状态');
-        }
-    }
-
     keys[e.code] = true; keys[e.key.toLowerCase()] = true;
 });
 
@@ -2985,10 +3153,10 @@ function setupCanvasListeners() {
                     // V12：布雷时什么也没有（无粒子、无音效）——“布雷无特效、雷炸才有特效+音效”是用户要的效果；V11 加码粒子+新音效是误读，全部撤回
                     addLog("诱饵陷阱部署成功");
                 } else {
-                    addLog("无法在掩体上部署陷阱");
+                    addLog("无法在掩体上部署诱饵陷阱");
                 }
             } else {
-                addLog("只能在盲区内部署陷阱");
+                addLog("只能在盲区内部署诱饵陷阱");
             }
         }
     });
@@ -3017,7 +3185,8 @@ const WEAPON_NAME_MAP = {
     "霰弹枪": "Shotgun",
     "冲锋枪": "SMG",
     "狙击枪": "Sniper Rifle",
-    "手榴弹": "Grenade",
+    "手雷": "Grenade",
+    "榴弹": "Grenade",
     "机枪": "Machine Gun",
     "重型三管猎枪": "Triple Shotgun",
     "符文光镰": "Rune Scythe",
@@ -3025,9 +3194,8 @@ const WEAPON_NAME_MAP = {
     "灵魂汲取": "Soul Siphon",
     "M240": "M240",
     "UAV": "UAV Strike",
-    "UAV空袭": "UAV Strike",
     "UAV打击": "UAV Strike",
-    "全图盲区": "Full Blind Zone"
+    "无限盲区": "Full Blind Zone"
 };
 
 const LEVEL_NAME_MAP = {
@@ -3037,39 +3205,41 @@ const LEVEL_NAME_MAP = {
     "远东极寒装甲列车": "Polar Armored Express Train",
     "远东装甲列车": "Far East Armored Train",
     "测试关卡（远东装甲列车）": "Test Sector · Armored Express Train",
-    "第 5 关 · 酒店大堂": "Level 05 · Hotel Lobby",
+    "第 4 关 · 酒店大堂": "Level 04 · Hotel Lobby",
     "酒店大堂": "Hotel Lobby",
-    "第 4 关 · 豪华超级游艇": "Level 04 · Luxury Super Yacht",
+    "第 3 关 · 豪华超级游艇": "Level 03 · Luxury Super Yacht",
     "豪华超级游艇": "Luxury Super Yacht",
     "豪华游艇": "Luxury Yacht",
     "超级游艇": "Luxury Yacht",
-    "第 3 关 · 中央银行金库": "Level 03 · Bank Vault",
+    "第 2 关 · 中央银行金库": "Level 02 · Bank Vault",
     "中央银行金库": "Bank Vault",
     "银行金库": "Bank Vault",
-    "第 2 关 · 地铁站台": "Level 02 · Subway Station",
-    "地铁站台": "Subway Station",
+    "第 5 关 · 中央车站": "Level 05 · Central Station",
+    "中央车站": "Central Station",
     "地下铁站台": "Subway Station",
     "第 1 关 · 机场航站楼": "Level 01 · Airport Terminal",
     "机场航站楼": "Airport Terminal",
     "测试靶场": "Test Arena",
     "测试战区": "Test Arena",
-    "平滑视口与音效基准": "Test Arena"
+    "平滑视口与音效基准": "Test Arena",
+    "第 7 关 · 指挥中心": "Level 07 · Command Center",
+    "第 8 关 · 测试关卡": "Level 08 · Test Sandbox"
 };
 
 const LOG_TRANSLATION_MAP = {
     // 2026-11-02：补地狱关/Jammer 相关战斗日志英文翻译
     "🔥 恶魔血祭完成！祭坛喷发！": "🔥 Demon Blood Rite complete! The altar erupts!",
-    "⚠️ 暗幕干扰者遭受攻击，紧急发动局部盲区并战术变轨闪避！": "⚠️ Jammer under attack! Deploying local blind zone and evasive maneuver!",
-    "⚠️ 诱敌深入！暗幕干扰者近身瞬间引爆局部盲区！": "⚠️ Lured in! Jammer detonates local blind zone at close range!",
-    "🔥 地狱关卡 [第 1 波] - 6 名地狱先锋恶魔已分区分片进驻要塞，保持戒备！": "🔥 Hell Level [Wave 1] - 6 Hell Vanguard Demons deployed across sectors. Stay alert!",
-    "🔥 地狱关卡 [第 2 波] - 3 只双层高密护盾【地狱三头犬】(CERBERUS) 分别镇守冰狱、熔岩与祭坛三区！": "🔥 Hell Level [Wave 2] - 3 double-shielded CERBERUS Hounds guard the Ice, Lava and Altar zones!",
-    "⚠️ 处于暗幕干扰者 (Jammer) 盲区压制内，战术盲区发生器被强力干扰无法启动！": "⚠️ Inside Jammer suppression zone! Blind Zone generator jammed and cannot activate!",
-    "🛡️ 暗幕者的半弧形护盾已碎裂！": "🛡️ Jammer's arc shield shattered!",
-    "⚡ 暗幕干扰者已被击毙，局部盲区消散！": "⚡ Jammer eliminated! Local blind zone dissipated!",
+    "⚠️ 干扰者遭受攻击，紧急发动盲区并战术变轨闪避！": "⚠️ Jammer under attack! Deploying Blind Zone and evasive maneuver!",
+    "⚠️ 诱敌深入！干扰者近身瞬间引爆盲区！": "⚠️ Lured in! Jammer detonates Blind Zone at close range!",
+    "🔥 地狱关卡 [第 1 波] - 6 名恶魔已分区分片进驻要塞，保持戒备！": "🔥 Hell Level [Wave 1] - 6 Demons deployed across sectors. Stay alert!",
+    "🔥 地狱关卡 [第 2 波] - 3 只携敌方防弹衣的【地狱三头犬】(Cerberus) 分别镇守冰狱、熔岩与祭坛三区！": "🔥 Hell Level [Wave 2] - 3 Cerberus with Enemy Armor guard the Ice, Lava and Altar zones!",
+    "⚠️ 处于干扰者 (Jammer) 盲区压制内，盲区发生器被强力干扰无法启动！": "⚠️ Inside Jammer Blind Zone! Blind Zone Generator jammed and cannot activate!",
+    "🛡️ 敌方防弹衣已碎裂！": "🛡️ Enemy Armor shattered!",
+    "⚡ 干扰者已被击毙，盲区消散！": "⚡ Jammer eliminated! Blind Zone dissipated!",
     "💀 狂暴的地狱三头犬轰然解体！三首湮灭为黑曜石碎屑与熄灭火星！": "💀 The raging Cerberus collapses! Three heads dissolve into obsidian shards and dying embers!",
     "🔥 召唤地狱熔岩降临法阵！": "🔥 Summoning Hell Lava Descent Array!",
     "🔥 踏入深渊熔岩！护甲气化，生命值急剧遭熔断灼烧！": "🔥 Stepped into Abyss Lava! Armor vaporized, HP burning away!",
-    "⚠️ 误入暗幕干扰区，便携式盲区发生器遭受严重脉冲干扰，盲区被强行瓦解！": "⚠️ Entered Jammer interference zone! Portable blind generator disrupted, blind zone forcibly collapsed!",
+    "⚠️ 误入干扰者盲区，盲区发生器遭受严重脉冲干扰，盲区被强行瓦解！": "⚠️ Entered Jammer Blind Zone! Blind Zone Generator disrupted, blind zone forcibly collapsed!",
     "🔥 遭到了恶魔地狱火球的重爆灼烧！": "🔥 Hit by Demon's hellfire blast!",
     "👻 误入幽冥噬魂魂灯冷光！深渊怨灵尖啸拉响全域警报！": "👻 Caught in Soul-Siphon Lantern's cold light! Abyss wraiths shriek, raising global alarm!",
     "🗿 触发狱火石像鬼烈焰凝视！恶魔雕像吐出火柱全图戒备！": "🗿 Triggered Hellfire Gargoyle's gaze! Demon statues spew fire pillars, full alert!",
@@ -3077,7 +3247,7 @@ const LOG_TRANSLATION_MAP = {
     "监控警报触发！所有区域戒备！": "Surveillance alarm triggered! All sectors on alert!",
     "⚠️ 踏入地狱三头犬后方！遭受龙尾毒蛇骨刺反手暴抽，陷入熔火锁链定身 1 秒！": "⚠️ Behind the Cerberus! Tail serpent spines lash out, rooted by molten chains for 1s!",
     "🐺 遭到地狱三头犬的三首利齿暴烈撕咬！": "🐺 Mauled by Cerberus's three savage maws!",
-    "🔥 遭到了地狱恶魔的烈焰利爪撕咬！": "🔥 Clawed by Hell Demon's blazing talons!",
+    "🔥 遭到了恶魔的烈焰利爪撕咬！": "🔥 Clawed by Demon's blazing talons!",
     "镰刀回收拾取: 医疗包 (+35 生命值)": "Scythe salvage: Medkit (+35 HP)",
     "镰刀回收拾取: 补给 (+50 防弹衣 / +40 能量)": "Scythe salvage: Supply (+50 Armor / +40 Energy)",
     "💾 镰刀回收获取绝密数据芯片！": "💾 Scythe salvage: Classified data chip acquired!",
@@ -3093,40 +3263,47 @@ const LOG_TRANSLATION_MAP = {
     "战术平面图 100% 同步，完整地图已载入": "Tactical schematic synced, full map loaded",
     "测试关卡 - 远东极寒装甲列车地图已载入，所有敌人已移除，可自由探索测试。": "Test Sector - Polar Armored Train loaded. Hostiles cleared for free exploration.",
     "机枪弹药用尽！": "Machine Gun ammo depleted!",
-    "手榴弹无法扔出泳池外": "Grenades cannot exit pool area",
+    "手雷无法扔出泳池外": "Grenades cannot exit pool area",
     "盲区瞬移成功": "Teleport successful",
     "无法在目标附近瞬移": "Cannot teleport near threat",
     "诱饵陷阱部署成功": "Decoy trap deployed",
-    "无法在掩体上部署陷阱": "Cannot deploy trap on cover",
-    "只能在盲区内部署陷阱": "Decoy trap must be placed inside Blind Zone",
-    "观察者已被陷阱消灭": "Observer eliminated by decoy trap",
+    "无法在掩体上部署诱饵陷阱": "Cannot deploy decoy trap on cover",
+    "只能在盲区内部署诱饵陷阱": "Decoy trap must be placed inside Blind Zone",
+    "观察者已被诱饵陷阱消灭": "Observer eliminated by decoy trap",
     "拾取医疗包 (+35 生命值)": "Medkit acquired (+35 HP)",
     "拾取补给 (+50 防弹衣 / +40 能量)": "Supplies acquired (+50 Armor / +40 Energy)",
     "💾 已获取绝密数据芯片！区域主电源已重启，照明系统恢复。": "💾 Classified data secured! Main power restored, full lighting enabled.",
-    "全图盲区效果已到期": "Full Blind Zone duration expired",
-    "UAV 轰炸次数已用尽": "UAV Strike charges depleted",
-    "⚡ [连杀数重置] 全图盲区开启，连杀数归零": "⚡ [Streak Reset] Full Blind Zone active, streak reset to 0",
+    "无限盲区效果已到期": "Full Blind Zone duration expired",
+    "UAV打击次数已用尽": "UAV Strike charges depleted",
+    "⚡ [连杀数重置] 无限盲区开启，连杀数归零": "⚡ [Streak Reset] Full Blind Zone active, streak reset to 0",
     "⚡ 已装备 [机枪] (30发子弹)。首次开火时将重置连杀数": "⚡ Equipped [Machine Gun] (30 rounds). Streak resets on first shot",
-    "⚡ 已装备 [UAV打击] (5次爆破)。首次打击时将重置连杀数": "⚡ Equipped [UAV Strike] (5 charges). Streak resets on first strike",
+    "⚡ 已装备 [UAV打击] (5次打击)。首次打击时将重置连杀数": "⚡ Equipped [UAV Strike] (5 charges). Streak resets on first strike",
     "⚡ [机枪首次开火] 连杀数重置为0": "⚡ [MG First Shot] Streak reset to 0",
     "⚡ [UAV首次打击] 连杀数重置为0": "⚡ [UAV First Strike] Streak reset to 0",
-    "⚡ 已选中 [全图无限盲区] (7秒就绪)！(按 Space 键或 8 键手动开启)": "⚡ Selected [Full Blind Zone] (7s ready)! Press Space or 8 to activate",
+    "⚡ 已选中 [无限盲区] (7秒就绪)！(按 Space 键或 8 键手动开启)": "⚡ Selected [Full Blind Zone] (7s ready)! Press Space or 8 to activate",
     "⚡ [3连杀达成] 机枪已就绪！按数字键 6 或点击右下角图标使用": "⚡ [3 Kills] Machine Gun ready! Press 6 or click icon",
     "⚡ [5连杀达成] UAV打击已就绪！按数字键 7 或点击右下角图标使用": "⚡ [5 Kills] UAV Strike ready! Press 7 or click icon",
-    "⚡ [7连杀达成] 全图无限盲区已就绪！按数字键 8 或点击右下角图标使用": "⚡ [7 Kills] Full Blind Zone ready! Press 8 or click icon",
-    "⚡ 再次达到 7 连杀！刷新 [全图无限盲区] 预备时间为 7 秒！(按 Space 键或 8 键开启)": "⚡ [7 Kills Again] Refreshed Full Blind Zone to 7s! (Press Space or 8)",
+    "⚡ [7连杀达成] 无限盲区已就绪！按数字键 8 或点击右下角图标使用": "⚡ [7 Kills] Full Blind Zone ready! Press 8 or click icon",
+    "⚡ 再次达到 7 连杀！刷新 [无限盲区] 预备时间为 7 秒！(按 Space 键或 8 键开启)": "⚡ [7 Kills Again] Refreshed Full Blind Zone to 7s! (Press Space or 8)",
     // 2026-11-11 V23：补 L7/L8 核心日志英文翻译（此前缺失，英文模式下仍显示中文）
-    "⚠️ 诱捕！特殊敌人近身瞬间引爆翡翠盲区！": "⚠️ Ambush! Special operative detonates emerald blind zone at close range!",
-    "⚠️ 处于特殊敌人虚线干扰框内，战术盲区发生器被压制无法启动！": "⚠️ Inside special operative's dashed interference zone! Blind Zone generator suppressed and cannot activate!",
+    "⚠️ 诱捕！特种兵近身瞬间引爆盲区！": "⚠️ Ambush! Special operative detonates Blind Zone at close range!",
+    "⚠️ 处于特种兵干扰区内，盲区发生器被压制无法启动！": "⚠️ Inside special operative's Interference Zone! Blind Zone Generator suppressed and cannot activate!",
     "💣 敌人投掷手雷！约 2 秒后爆炸！": "💣 Enemy threw a grenade! Detonates in about 2 seconds!",
     "💥 敌方手雷爆炸！": "💥 Enemy grenade detonated!",
     "弹匣已更换": "Magazine reloaded",
     "弹药耗尽！": "Out of ammo!",
     "🛡️ 检查模式：血量回满（测试用，不死）": "🛡️ Inspect mode: HP restored (test only, immortal)",
-    // 2026-11-11 V23：特殊敌人翡翠盲区误入（原 5072 行共用“暗幕干扰区”文案）与陷阱击杀分类型
-    "⚠️ 误入特殊敌人翡翠盲区！便携式盲区发生器遭受严重脉冲干扰，盲区被强行瓦解！": "⚠️ Entered special operative's emerald blind zone! Portable blind generator disrupted, blind zone forcibly collapsed!",
-    "特殊敌人已被陷阱消灭": "Special operative eliminated by decoy trap",
-    "西装特工已被陷阱消灭": "Suited agent eliminated by decoy trap"
+    // 2026-11-11 V23：特种兵盲区误入（原 5072 行共用“暗幕干扰区”文案）与诱饵陷阱击杀分类型
+    "⚠️ 误入特种兵盲区！盲区发生器遭受严重脉冲干扰，盲区被强行瓦解！": "⚠️ Entered special operative's Blind Zone! Blind Zone Generator disrupted, blind zone forcibly collapsed!",
+    "特种兵已被诱饵陷阱消灭": "Special operative eliminated by decoy trap",
+    "西装特工已被诱饵陷阱消灭": "Suited agent eliminated by decoy trap",
+    "😷 已自动佩戴防毒面具": "😷 Gas mask auto-equipped",
+    "已自动摘下防毒面具": "Gas mask auto-removed",
+    "镰刀回收拾取: 弹药包 (+30 发)": "Scythe Reclaim picked up: Ammo Pack (+30 rounds)",
+    "光照增强 开（L）": "Lighting Enhancement ON (L)",
+    "光照增强 关（L）": "Lighting Enhancement OFF (L)",
+    "光照增强已开启（按 L 开关）": "Lighting Enhancement enabled (press L to toggle)",
+    "⚠️ 处于特种兵干扰区内，盲区发生器被强力干扰无法启动！": "⚠️ Inside special operative's Interference Zone! Blind Zone Generator jammed and cannot activate!"
 };
 
 function translateLogMessage(msg) {
@@ -3159,7 +3336,7 @@ function translateLogMessage(msg) {
     if (msg.includes("地狱关卡 [第") && msg.includes("波·深渊决战]")) {
         const m = msg.match(/地狱关卡 \[第 (\d+) 波·深渊决战\]/);
         const waveNum = m ? m[1] : "?";
-        return `🔥 Hell Level [Wave ${waveNum} · Abyss Showdown] - 4 raging CERBERUS Hounds and sector guards stand ready!`;
+        return `🔥 Hell Level [Wave ${waveNum} · Abyss Showdown] - 4 raging Cerberus and sector guards stand ready!`;
     }
 
     // Equipment & pickups
@@ -3179,9 +3356,23 @@ function translateLogMessage(msg) {
         return `New weapon unlocked: [${enName}]!`;
     }
 
+    if (msg.includes("恶魔血祭! 层数: ")) {
+        return msg.replace("😈 恶魔血祭! 层数: ", "😈 Demon Blood Rite! Stacks: ").replace(" (移速+", " (Move Speed +").replace(", 攻击+", ", Attack +");
+    }
+    if (msg.startsWith("镰刀回收解锁武器: ")) {
+        let rawName = msg.replace("镰刀回收解锁武器: ", "").replace(/\[|\]|！/g, "").trim();
+        const enName = WEAPON_NAME_MAP[rawName] || rawName;
+        return `Scythe Reclaim unlocked weapon: [${enName}]!`;
+    }
+    if (msg.startsWith("镰刀回收拾取武器: ")) {
+        let rawName = msg.replace("镰刀回收拾取武器: ", "").replace(/\[|\]/g, "").trim();
+        const enName = WEAPON_NAME_MAP[rawName] || rawName;
+        return `Scythe Reclaim picked up weapon: [${enName}]`;
+    }
+
     // Wave announcements
     if (msg.startsWith("第 ") && msg.includes(" 波开始，检测到 ") && msg.includes(" 名敌军。")) {
-        return msg.replace("第 ", "Wave ").replace(" 波开始，检测到 ", " started, detected ").replace(" 名敌军。", " hostiles.");
+        return msg.replace("第 ", "Wave ").replace(" 波开始，检测到 ", " started, detected ").replace(" 名敌军。", " hostiles.").replace(" ⚠️ 侦测到干扰者 (Jammer)！", " ⚠️ Jammer detected!");
     }
     if (msg.startsWith("测试靶场第 ") && msg.includes(" 波: 生成 ") && msg.includes(" 个巡逻靶标。")) {
         return msg.replace("测试靶场第 ", "Test Arena Wave ").replace(" 波: 生成 ", ": Spawned ").replace(" 个巡逻靶标。", " patrol targets.");
@@ -3195,7 +3386,7 @@ function translateLogMessage(msg) {
         return msg.replace("❌ [UAV打击] 未解锁！需 5 连杀 (当前: ", "❌ [UAV Strike] Locked! Requires 5 kills (Current: ").replace(")", ")");
     }
     if (msg.includes("未解锁！需 7 连杀")) {
-        return msg.replace("❌ [全图无限盲区] 未解锁！需 7 连杀 (当前: ", "❌ [Full Blind Zone] Locked! Requires 7 kills (Current: ").replace(")", ")");
+        return msg.replace("❌ [无限盲区] 未解锁！需 7 连杀 (当前: ", "❌ [Full Blind Zone] Locked! Requires 7 kills (Current: ").replace(")", ")");
     }
 
     // Killstreak repeats
@@ -3203,13 +3394,13 @@ function translateLogMessage(msg) {
         return msg.replace("⚡ 再次达到 3 连杀！装备机枪并补充 30 发子弹 (当前: ", "⚡ [3 Kills Again] Equipped Machine Gun (+30 rounds, Total: ").replace(")", ")");
     }
     if (msg.includes("再次达到 5 连杀！")) {
-        return msg.replace("⚡ 再次达到 5 连杀！装备 UAV 并补充 5 次爆破打击 (当前: ", "⚡ [5 Kills Again] Equipped UAV Strike (+5 charges, Total: ").replace(")", ")");
+        return msg.replace("⚡ 再次达到 5 连杀！装备 UAV打击并补充 5 次打击 (当前: ", "⚡ [5 Kills Again] Equipped UAV Strike (+5 charges, Total: ").replace(")", ")");
     }
     if (msg.includes("补充 30 发机枪弹药！")) {
         return msg.replace("⚡ [再次解锁连杀] 补充 30 发机枪弹药！(当前弹药: ", "⚡ [Streak Reward] +30 Machine Gun ammo! (Current: ").replace(")", ")");
     }
-    if (msg.includes("补充 5 次 UAV 爆破打击！")) {
-        return msg.replace("⚡ [再次解锁连杀] 补充 5 次 UAV 爆破打击！(当前次数: ", "⚡ [Streak Reward] +5 UAV Strikes! (Current: ").replace(")", ")");
+    if (msg.includes("补充 5 次 UAV打击！")) {
+        return msg.replace("⚡ [再次解锁连杀] 补充 5 次 UAV打击！(当前次数: ", "⚡ [Streak Reward] +5 UAV Strikes! (Current: ").replace(")", ")");
     }
 
     // Ammo / Status
@@ -3219,26 +3410,26 @@ function translateLogMessage(msg) {
     if (msg.includes("装备机枪")) {
         return msg.replace("装备机枪 (剩余弹药: ", "Equipped Machine Gun (Ammo: ").replace(")", ")");
     }
-    if (msg.includes("UAV 打击准备中")) {
-        return msg.replace("UAV 打击准备中 (当前剩余: ", "UAV Strike ready (Remaining: ").replace(" 次)", "x)");
+    if (msg.includes("UAV打击准备中")) {
+        return msg.replace("UAV打击准备中 (当前剩余: ", "UAV Strike ready (Remaining: ").replace(" 次)", "x)");
     }
     if (msg.includes("装备 UAV打击")) {
         return msg.replace("装备 UAV打击 (剩余次数: ", "Equipped UAV Strike (Remaining: ").replace(")", ")");
     }
 
     // UAV Hit
-    if (msg.includes("UAV 打击命中坐标")) {
-        return msg.replace("⚡ UAV 打击命中坐标 (", "⚡ UAV Strike hit at (")
+    if (msg.includes("UAV打击命中坐标")) {
+        return msg.replace("⚡ UAV打击命中坐标 (", "⚡ UAV Strike hit at (")
                   .replace(")！(剩余 ", ") (Remaining: ")
                   .replace(" 次)", "x)");
     }
 
     // 2026-11-11 V23：带动态数字的 L7/L8 日志英文翻译（静态 map 无法匹配）
     if (msg.includes("敌方盲区结束，累积伤害一并结算")) {
-        return msg.replace("⚠️ 敌方盲区结束，累积伤害一并结算：护盾 -", "⚠️ Enemy blind zone ended, accumulated damage settled: Shield -").replace("，血量 -", ", HP -").replace("！", "!");
+        return msg.replace("⚠️ 敌方盲区结束，累积伤害一并结算：防弹衣 -", "⚠️ Enemy Blind Zone ended, accumulated damage settled: Armor -").replace("，血量 -", ", HP -").replace("！", "!");
     }
-    if (msg.startsWith("💥 盲区关闭，") && msg.includes("颗布下的雷全部引爆")) {
-        return msg.replace("💥 盲区关闭，", "💥 Blind Zone closed, ").replace(" 颗布下的雷全部引爆！", " planted mines detonated!");
+    if (msg.startsWith("💥 盲区关闭，") && msg.includes("个布下的诱饵陷阱全部引爆")) {
+        return msg.replace("💥 盲区关闭，", "💥 Blind Zone closed, ").replace(" 个布下的诱饵陷阱全部引爆！", " decoy traps detonated!");
     }
     if (msg.startsWith("拾取弹药 (+") && msg.endsWith(")")) {
         return msg.replace("拾取弹药 (+", "Ammo acquired (+").replace(")", " rounds)");
@@ -3250,15 +3441,15 @@ function translateLogMessage(msg) {
                   .replace("盲区已关闭 (手动关闭)", "Blind Zone deactivated (Manual)")
                   .replace("盲区已关闭 (已瓦解)", "Blind Zone collapsed");
     }
-    if (msg.includes("全图盲区已手动开启")) {
-        return msg.replace("⚡ [全图盲区已手动开启] 剩余 ", "⚡ [Full Blind Zone active] Remaining ");
+    if (msg.includes("无限盲区已手动开启")) {
+        return msg.replace("⚡ [无限盲区已手动开启] 剩余 ", "⚡ [Full Blind Zone active] Remaining ");
     }
-    if (msg.includes("全图盲区已暂停")) {
-        return msg.replace("⏸ [全图盲区已暂停] 剩余 ", "⏸ [Full Blind Zone paused] Remaining ")
+    if (msg.includes("无限盲区已暂停")) {
+        return msg.replace("⏸ [无限盲区已暂停] 剩余 ", "⏸ [Full Blind Zone paused] Remaining ")
                   .replace(" (按 Space 或 8 键可随时重新开启)", " (Press Space or 8 to resume)");
     }
-    if (msg.includes("全图盲区暂停/结算")) {
-        return msg.replace("⚡ [全图盲区暂停/结算] 剩余 ", "⚡ [Full Blind Zone settled] Remaining ")
+    if (msg.includes("无限盲区暂停/结算")) {
+        return msg.replace("⚡ [无限盲区暂停/结算] 剩余 ", "⚡ [Full Blind Zone settled] Remaining ")
                   .replace("，结算盲区延迟伤害 (", ", settled delayed damage on ")
                   .replace(" 个敌人)", " enemies");
     }
@@ -3468,24 +3659,24 @@ function spawnDropItem(x, y) {
 function toggleBlindZone() {
     if (player.hp <= 0 || isGameOver || isPaused) return;
 
-    // 处于暗幕干扰者 (Jammer) 局部盲区压制内时，玩家无法启动自己的盲区发生器！
+    // 处于干扰者 (Jammer) 盲区压制内时，玩家无法启动自己的盲区发生器！
     if (typeof inJammerBlindZone === 'function') {
         const jammerState = inJammerBlindZone(player.x, player.y);
         if (jammerState && jammerState.inZone) {
-            // V7：特殊敌人的翡翠盲区压制，文案与粒子走翡翠
+            // V7：特种兵的盲区压制，文案与粒子走翡翠
             const isSpecialZone = jammerState.jammer && jammerState.jammer.isSpecial;
-            addLog(isSpecialZone ? "⚠️ 处于特殊敌人翡翠盲区压制内，战术盲区发生器被强力干扰无法启动！" : "⚠️ 处于暗幕干扰者 (Jammer) 盲区压制内，战术盲区发生器被强力干扰无法启动！");
+            addLog(isSpecialZone ? "⚠️ 处于特种兵干扰区内，盲区发生器被强力干扰无法启动！" : "⚠️ 处于干扰者 (Jammer) 盲区压制内，盲区发生器被强力干扰无法启动！");
             if (typeof soundManager !== 'undefined' && soundManager.playAlarm) soundManager.playAlarm();
             if (typeof createExplosion === 'function') createExplosion(player.x, player.y, 8, isSpecialZone ? '#10b981' : '#C084FC');
             return;
         }
     }
 
-    // V7：处于特殊敌人的圆形虚线框内时，玩家同样无法启动自己的盲区发生器！
+    // V7：处于特种兵的干扰区内时，玩家同样无法启动自己的盲区发生器！
     if (typeof isPlayerInSpecialNoBlindCircle === 'function') {
         const noBlindEnemy = isPlayerInSpecialNoBlindCircle();
         if (noBlindEnemy) {
-            addLog("⚠️ 处于特殊敌人虚线干扰框内，战术盲区发生器被压制无法启动！");
+            addLog("⚠️ 处于特种兵干扰区内，盲区发生器被压制无法启动！");
             if (typeof soundManager !== 'undefined' && soundManager.playAlarm) soundManager.playAlarm();
             if (typeof createExplosion === 'function') createExplosion(player.x, player.y, 8, '#10b981');
             return;
@@ -3566,7 +3757,7 @@ function closeBlindZone(reason = "COLLAPSED") {
         if (detonated > 0) {
             if (typeof soundManager !== 'undefined') soundManager.playExplosion();
             if (typeof window.__juiceAddTrauma === 'function') window.__juiceAddTrauma(0.3);
-            if (typeof addLog === 'function') addLog('💥 盲区关闭，' + detonated + ' 颗布下的雷全部引爆！');
+            if (typeof addLog === 'function') addLog('💥 盲区关闭，' + detonated + ' 个布下的诱饵陷阱全部引爆！');
         }
     }
 }
@@ -3642,7 +3833,7 @@ function applyDamageToEnemy(enemy, amount, isSoulSiphon = false) {
         }
     }
 
-    // 暗幕干扰者遭受攻击时立即发动局部盲区并在烟雾内战术闪避变轨
+    // 干扰者遭受攻击时立即发动盲区并在烟雾内战术闪避变轨
     if (enemy.isJammer && wasAlive) {
         if (typeof triggerJammerBlind === 'function') {
             triggerJammerBlind(enemy, 'damage');
@@ -3677,7 +3868,7 @@ function applyDamageToEnemy(enemy, amount, isSoulSiphon = false) {
                         color: '#C084FC'
                     });
                 }
-                if (typeof addLog === 'function') addLog("🛡️ 暗幕者的半弧形护盾已碎裂！");
+                if (typeof addLog === 'function') addLog("🛡️ 敌方防弹衣已碎裂！");
             }
         }
     } else {
@@ -3690,7 +3881,7 @@ function applyDamageToEnemy(enemy, amount, isSoulSiphon = false) {
         killCount++;
         if (enemy.isJammer) {
             enemy.jammerBlindActive = false;
-            if (typeof addLog === 'function') addLog("⚡ 暗幕干扰者已被击毙，局部盲区消散！");
+            if (typeof addLog === 'function') addLog("⚡ 干扰者已被击毙，盲区消散！");
         }
         const currentLevelId = getCurrentLevelId();
         if (isKillstreakSupportedLevel(currentLevelId)) {
@@ -3704,7 +3895,7 @@ function applyDamageToEnemy(enemy, amount, isSoulSiphon = false) {
                     if (typeof addLog === 'function') addLog("⚡ [5连杀达成] UAV打击已就绪！按数字键 7 或点击右下角图标使用");
                     createExplosion(player.x, player.y, 20, '#00E5FF');
                 } else if (level0StreakCount === 7) {
-                    if (typeof addLog === 'function') addLog("⚡ [7连杀达成] 全图无限盲区已就绪！按数字键 8 或点击右下角图标使用");
+                    if (typeof addLog === 'function') addLog("⚡ [7连杀达成] 无限盲区已就绪！按数字键 8 或点击右下角图标使用");
                     createExplosion(player.x, player.y, 24, '#E024FF');
                 }
             }
@@ -3733,7 +3924,7 @@ function applyDamageToEnemy(enemy, amount, isSoulSiphon = false) {
                     const isEn = (window.__gameLang === 'en');
                     addLog(isEn
                         ? `Altar sacrifice: ${hs.altarKills}/5 (Cerberus: ${hs.altarCerberusKills}/1)`
-                        : `祭坛献祭：${hs.altarKills}/5（地狱犬：${hs.altarCerberusKills}/1）`, '#fca5a5');
+                        : `祭坛献祭：${hs.altarKills}/5（地狱三头犬：${hs.altarCerberusKills}/1）`, '#fca5a5');
                 }
                 // 检查任务完成
                 if (checkHellQuestComplete()) {
@@ -3777,7 +3968,7 @@ function inJammerBlindZone(x, y) {
     if (typeof enemies === 'undefined' || !enemies) return { inZone: false, jammer: null };
     for (let i = 0; i < enemies.length; i++) {
         const en = enemies[i];
-        // V7：特殊敌人的翡翠盲区与干扰者盲区共用同一判定（玩家在内视野收缩、移速变慢、无法发动盲区）
+        // V7：特种兵的盲区与干扰者盲区共用同一判定（玩家在内视野收缩、移速变慢、无法发动盲区）
         if (en.hp > 0 && (en.isJammer || en.isSpecial) && en.jammerBlindActive) {
             const rad = en.jammerBlindRadius || 130;
             const zx = (typeof en.jammerZoneX === 'number') ? en.jammerZoneX : en.x;
@@ -3795,7 +3986,7 @@ function isLineBlockedByJammerZone(x1, y1, x2, y2) {
     if (typeof enemies === 'undefined' || !enemies) return false;
     for (let i = 0; i < enemies.length; i++) {
         const en = enemies[i];
-        // V7：特殊敌人的翡翠盲区同样阻断视线
+        // V7：特种兵的盲区同样阻断视线
         if (en.hp > 0 && (en.isJammer || en.isSpecial) && en.jammerBlindActive) {
             const rad = en.jammerBlindRadius || 130;
             const zx = (typeof en.jammerZoneX === 'number') ? en.jammerZoneX : en.x;
@@ -3809,7 +4000,7 @@ function isLineBlockedByJammerZone(x1, y1, x2, y2) {
             const d2Sq = (x2 - zx) * (x2 - zx) + (y2 - zy) * (y2 - zy);
             if (d2Sq <= rad * rad) return true;
             
-            // 玩家和目标都在盲区外，但视线穿过了暗幕盲区圆（暗幕遮蔽视线）
+            // 玩家和目标都在盲区外，但视线穿过了盲区圆（盲区遮蔽视线）
             const dx = x2 - x1, dy = y2 - y1;
             const lenSq = dx * dx + dy * dy;
             if (lenSq > 0) {
@@ -3828,8 +4019,8 @@ function getPlayerEffectiveFOV() {
     const jammerCheck = inJammerBlindZone(player.x, player.y);
     if (jammerCheck.inZone) {
         return {
-            fov: Math.PI / 4.2,      // 局部盲区内视野角度狭窄 (约43度)
-            viewDistance: 160         // 局部盲区内视野距离严重衰减 (160px)
+            fov: Math.PI / 4.2,      // 盲区内视野角度狭窄 (约43度)
+            viewDistance: 160         // 盲区内视野距离严重衰减 (160px)
         };
     }
     return {
@@ -3913,7 +4104,7 @@ function shoot() {
 
     if (isKillstreakSupportedLevel(currentLevelId) && currentWeapon.type === 'uav') {
         if (level0UavAmmo <= 0) {
-            if (typeof addLog === 'function') addLog("UAV 轰炸次数已用尽");
+            if (typeof addLog === 'function') addLog("UAV打击次数已用尽");
             if (unlockedWeapons.includes(WEAPONS.MACHINE_GUN.id) && level0MgAmmo > 0) {
                 switchWeapon(WEAPONS.MACHINE_GUN);
             } else {
@@ -3942,7 +4133,7 @@ function shoot() {
         createExplosion(tx, ty, 30, isLvl0Uav ? '#ff2200' : '#00FF66');
         createExplosion(tx, ty, 25, '#FF5500');
         createExplosion(tx, ty, 15, '#FFFFFF');
-        // UAV 空袭是真爆炸，震屏+爆炸音同步（2026-11-02）
+        // UAV打击是真爆炸，震屏+爆炸音同步（2026-11-02）
         if (typeof window.__juiceAddTrauma === 'function') { window.__juiceAddTrauma(0.3); }
         if (typeof soundManager !== 'undefined') { soundManager.playExplosion(); }
 
@@ -3961,7 +4152,7 @@ function shoot() {
         }
 
         if (typeof addLog === 'function') {
-            addLog(`⚡ UAV 打击命中坐标 (${Math.round(tx)}, ${Math.round(ty)})！(剩余 ${level0UavAmmo} 次)`);
+            addLog(`⚡ UAV打击命中坐标 (${Math.round(tx)}, ${Math.round(ty)})！(剩余 ${level0UavAmmo} 次)`);
         }
 
         enemies.forEach(e => {
@@ -4353,8 +4544,8 @@ function showHellChoicePopup() {
             </p>
             <p style="font-size: 13px; color: #e5e7eb; line-height: 1.8; margin-bottom: 22px; text-align: center; text-shadow: 0 0 6px #FF3344;">
                 ${isEn
-                    ? 'Survive <span style="color:#FF3344">3 WAVES</span>, then in the <span style="color:#FF3344">ALTAR AREA</span> use <span style="color:#FF3344">SOUL SIPHON</span> to slay <span style="color:#FF3344">5 ENEMIES</span> (incl. <span style="color:#FF3344">1 CERBERUS</span>)<br>to return with wave progress intact.<br>Leave now, or die in Hell — back to main menu.'
-                    : '在地狱坚持 <span style="color:#FF3344">3 波</span>，并在<span style="color:#FF3344">祭坛区域</span>使用<span style="color:#FF3344">灵魂汲取</span>击杀 <span style="color:#FF3344">5 名敌人</span><br>（至少包括 <span style="color:#FF3344">1 只地狱犬</span>），即可返回原关卡并保留波次。<br>若选择离开，或在地狱中死亡，将直接返回主菜单。'}
+                    ? 'Survive <span style="color:#FF3344">3 WAVES</span>, then in the <span style="color:#FF3344">ALTAR AREA</span> use <span style="color:#FF3344">SOUL SIPHON</span> to slay <span style="color:#FF3344">5 ENEMIES</span> (incl. <span style="color:#FF3344">1 Cerberus</span>)<br>to return with wave progress intact.<br>Leave now, or die in Hell — back to main menu.'
+                    : '在地狱坚持 <span style="color:#FF3344">3 波</span>，并在<span style="color:#FF3344">祭坛区域</span>使用<span style="color:#FF3344">灵魂汲取</span>击杀 <span style="color:#FF3344">5 名敌人</span><br>（至少包括 <span style="color:#FF3344">1 只地狱三头犬</span>），即可返回原关卡并保留波次。<br>若选择离开，或在地狱中死亡，将直接返回主菜单。'}
             </p>
             <div style="display: flex; gap: 20px; justify-content: center;">
                 <button id="hell-stay-btn" style="
@@ -4529,7 +4720,7 @@ function showHellDeathPopup() {
             <p style="font-size: 13px; color: #e5e7eb; line-height: 1.8; margin-bottom: 22px; text-align: center; text-shadow: 0 0 6px #FF3344;">
                 ${isEn
                     ? `Waves survived: <span style="color:#FF3344">${waves}</span><br>Altar sacrifices: <span style="color:#FF3344">${altarK}/5</span> (Cerberus: <span style="color:#FF3344">${cerbK}/1</span>)<br>Total Kills: <span style="color:#FF3344">${kills}</span>`
-                    : `坚持波次：<span style="color:#FF3344">${waves}</span><br>祭坛献祭：<span style="color:#FF3344">${altarK}/5</span>（地狱犬：<span style="color:#FF3344">${cerbK}/1</span>）<br>总击杀数：<span style="color:#FF3344">${kills}</span>`}
+                    : `坚持波次：<span style="color:#FF3344">${waves}</span><br>祭坛献祭：<span style="color:#FF3344">${altarK}/5</span>（地狱三头犬：<span style="color:#FF3344">${cerbK}/1</span>）<br>总击杀数：<span style="color:#FF3344">${kills}</span>`}
             </p>
             <div style="display: flex; gap: 20px; justify-content: center;">
                 <button id="helld-menu-btn" style="
@@ -4666,6 +4857,7 @@ function resetGame() {
         const banner = document.getElementById('alarm-banner');
         if (banner) banner.style.display = 'none';
         player.hp = 100; player.shield = 100; player.shieldActive = true; player.lastHitTimer = 0;
+        player.modelVariant = 'default';
         player.pendingBlindDamage = 0; player.pendingBlindShieldDamage = 0; window.__wasInEnemyBlindZone = false; // V8：重开时清掉盲区累积伤害
         
         blindActive = false; blindEnergy = MAX_BLIND_ENERGY; blindZone = null;
@@ -4683,6 +4875,34 @@ function resetGame() {
     } finally {
         window.__isResettingGame = false;
     }
+}
+
+// 2026-11-29 第三轮优化：DOM HUD 元素引用与上次写入值缓存（元素被重建时 isConnected
+// 失效即重查，并清掉该元素的上次值，强制重写一次，避免新节点停留在默认值）
+const __hudEls = {};
+const __hudLast = {};
+function __hudEl(id) {
+    let el = __hudEls[id];
+    if (!el || !el.isConnected) {
+        el = document.getElementById(id);
+        __hudEls[id] = el;
+        delete __hudLast[id + '|w'];
+        delete __hudLast[id + '|t'];
+        delete __hudLast[id + '|c'];
+    }
+    return el;
+}
+function __hudSetWidth(id, pct) {
+    const v = pct + '%';
+    if (__hudLast[id + '|w'] === v) return;
+    const el = __hudEl(id);
+    if (el) { el.style.width = v; __hudLast[id + '|w'] = v; }
+}
+function __hudSetText(id, text, color) {
+    const el = __hudEl(id);
+    if (!el) return;
+    if (__hudLast[id + '|t'] !== text) { el.innerText = text; __hudLast[id + '|t'] = text; }
+    if (color !== undefined && __hudLast[id + '|c'] !== color) { el.style.color = color; __hudLast[id + '|c'] = color; }
 }
 
 function update() {
@@ -4740,27 +4960,32 @@ function update() {
                     nearEntity = true;
                 } else if (typeof enemies !== 'undefined' && Array.isArray(enemies)) {
                     // Detect alive enemies proximity
-                    for (let e of enemies) {
-                        if (e.hp > 0) {
-                            let distE = 9999;
-                            if (p.topX !== undefined && p.botX !== undefined && p.topY !== undefined && p.botY !== undefined) {
-                                const segDx = p.botX - p.topX, segDy = p.botY - p.topY;
-                                const segLenSq = segDx * segDx + segDy * segDy;
-                                let t = Math.max(0, Math.min(1, ((e.x - p.topX) * segDx + (e.y - p.topY) * segDy) / (segLenSq || 1)));
-                                distE = Math.hypot(e.x - (p.topX + t * segDx), e.y - (p.topY + t * segDy));
-                            } else if (p.cx !== undefined && p.cy !== undefined) {
-                                distE = Math.hypot(e.x - p.cx, e.y - p.cy);
-                            } else {
-                                const edx = Math.max(p.x - e.x, 0, e.x - (p.x + p.w));
-                                const edy = Math.max(p.y - e.y, 0, e.y - (p.y + p.h));
-                                distE = Math.hypot(edx, edy);
-                            }
-                            if (distE < triggerDist) {
-                                nearEntity = true;
-                                break;
+                    // 2026-11-29：敌人扫描降到每 3 帧一次，结果缓存到门上（开合平滑 ±0.08/0.05，至多晚 2 帧）
+                    if (currentFrameCount % 3 === 0 || p._enemyNear === undefined) {
+                        p._enemyNear = false;
+                        for (let e of enemies) {
+                            if (e.hp > 0) {
+                                let distE = 9999;
+                                if (p.topX !== undefined && p.botX !== undefined && p.topY !== undefined && p.botY !== undefined) {
+                                    const segDx = p.botX - p.topX, segDy = p.botY - p.topY;
+                                    const segLenSq = segDx * segDx + segDy * segDy;
+                                    let t = Math.max(0, Math.min(1, ((e.x - p.topX) * segDx + (e.y - p.topY) * segDy) / (segLenSq || 1)));
+                                    distE = Math.hypot(e.x - (p.topX + t * segDx), e.y - (p.topY + t * segDy));
+                                } else if (p.cx !== undefined && p.cy !== undefined) {
+                                    distE = Math.hypot(e.x - p.cx, e.y - p.cy);
+                                } else {
+                                    const edx = Math.max(p.x - e.x, 0, e.x - (p.x + p.w));
+                                    const edy = Math.max(p.y - e.y, 0, e.y - (p.y + p.h));
+                                    distE = Math.hypot(edx, edy);
+                                }
+                                if (distE < triggerDist) {
+                                    p._enemyNear = true;
+                                    break;
+                                }
                             }
                         }
                     }
+                    if (p._enemyNear) nearEntity = true;
                 }
 
                 if (nearEntity) {
@@ -4774,107 +4999,322 @@ function update() {
             }
         });
 
-        // Level 8 专属：更衣消毒缓冲区喷雾时序与机械转轮气密防爆门联动系统
-        // (严格仅在 level7_test 执行，隔离其他关卡；移植自清理副本 2026-11-13，关卡 id 已改 level7_test)
-        if (currentLevelId === 'level7_test') {
-            const corridor = props.find(p => p.type === 'buffer_corridor_system');
-            const door1 = props.find(p => p.id === 'airtight_door_1');
-            const door2 = props.find(p => p.id === 'airtight_door_2');
+        // Level 7/8 专属：更衣消毒缓冲区喷雾时序、防毒面具更衣区自动穿脱与机械转轮气密防爆门联动系统（按通道参数化状态机）
+        // (严格仅在 level7_lab / level7_test 执行，隔离其他关卡；无全局状态，每条通道独立实例化与推导几何)
+        if (currentLevelId === 'level7_lab' || currentLevelId === 'level7_test') {
+            const corridors = props.filter(p => p && p.type === 'buffer_corridor_system');
+            const pointInPoly2D = (px, py, poly) => {
+                let inside = false;
+                for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+                    const xi = poly[i].x, yi = poly[i].y;
+                    const xj = poly[j].x, yj = poly[j].y;
+                    const intersect = ((yi > py) !== (yj > py)) &&
+                        (px < (xj - xi) * (py - yi) / ((yj - yi) || 1e-9) + xi);
+                    if (intersect) inside = !inside;
+                }
+                return inside;
+            };
+            let inAnyCorridorFloor = false;
+            corridors.forEach(corridor => {
+                // 2026-11-29：门引用找到后缓存到通道上（道具静态，每帧 5×2 次 find → 首次一次；找不到的不缓存，下帧重试）
+                if (!corridor._door1) corridor._door1 = corridor.door1Id ? props.find(p => p.id === corridor.door1Id) : props.find(p => p.id === 'airtight_door_1');
+                if (!corridor._door2) corridor._door2 = corridor.door2Id ? props.find(p => p.id === corridor.door2Id) : props.find(p => p.id === 'airtight_door_2');
+                const door1 = corridor._door1;
+                const door2 = corridor._door2;
+                if (!door1 || !door2) return;
 
-            if (corridor && door1 && door2) {
-                // 计算玩家在通道轴向上的投影坐标 (s: 沿通道外延距离 0~720, w: 沿通道截面横向偏移 -61~+61)
-                const dx = player.x - 1121;
-                const dy = player.y - 920;
-                // 沿通道向外法线向量 (-0.983607, 0.180328)
-                const s = dx * (-0.983607) + dy * (0.180328);
-                // 沿截面门洞方向向量 (0.180328, 0.983607)
-                const w = dx * (0.180328) + dy * (0.983607);
+                const len = corridor.length || 392;
+                const wid = corridor.width || 91.5;
+                const halfL = len * 0.5;
+                const halfW = wid * 0.5;
+                const cosA = Math.cos(corridor.angle || 0);
+                const sinA = Math.sin(corridor.angle || 0);
 
-                const inCorridor = (s >= -20 && s <= 740 && Math.abs(w) <= 65);
-                const inDressing = inCorridor && (s < 355);
-                const inDecon = inCorridor && (s >= 365);
+                // 按通道自身锚点与角度计算局部投影坐标 (s: 0~length, w: -halfW~+halfW)
+                const projectOntoCorridor = (px, py) => {
+                    const rx = px - corridor.cx;
+                    const ry = py - corridor.cy;
+                    return {
+                        s: (rx * cosA + ry * sinA) + halfL,
+                        w: rx * (-sinA) + ry * cosA
+                    };
+                };
 
+                const pProj = projectOntoCorridor(player.x, player.y);
+                const s = pProj.s;
+                const w = pProj.w;
+                const sDoor1 = projectOntoCorridor(door1.cx, door1.cy).s;
+                const sDoor2 = projectOntoCorridor(door2.cx, door2.cy).s;
+
+                const duration = corridor.sprayDuration || 180;
+                const triggerDist = corridor.sprayTriggerDist || 52;
+                if (corridor.sprayDuration === undefined) corridor.sprayDuration = duration;
+                if (corridor.sprayTriggerDist === undefined) corridor.sprayTriggerDist = triggerDist;
+                if (corridor.stage === undefined) corridor.stage = 'idle';
+                if (corridor.direction === undefined) corridor.direction = null;
+                if (corridor.airProgress === undefined) corridor.airProgress = 0;
+                if (corridor.liquidProgress === undefined) corridor.liquidProgress = 0;
+                if (corridor.airStatus === undefined) corridor.airStatus = 'waiting';
+                if (corridor.liquidStatus === undefined) corridor.liquidStatus = 'waiting';
+                if (corridor.lastApproachSide === undefined) corridor.lastApproachSide = null;
+                if (corridor.playerWasInDressing === undefined) corridor.playerWasInDressing = false;
                 if (door1.openProgress === undefined) door1.openProgress = 0;
                 if (door2.openProgress === undefined) door2.openProgress = 0;
 
-                // 1. 玩家由更衣区穿过门1进入消毒区检测
-                if (inDecon && door1.playerWasInDressing) {
-                    door1.playerWasInDressing = false;
-                    door1.isLocked = true; // 身后的气密门自动锁定关闭
-                    if (corridor.sprayState === 'idle') {
-                        corridor.sprayState = 'air_spray';
-                        corridor.sprayTimer = 180; // 气流喷雾持续 3 秒 (180 帧)
-                        corridor.airSpraying = true;
-                        corridor.liquidSpraying = false;
+                // 从通道绑定的喷头组对象动态计算两喷头组中心点
+                const getGroupCenter = (list) => {
+                    if (!Array.isArray(list) || list.length === 0) return null;
+                    let sx = 0, sy = 0;
+                    for (let i = 0; i < list.length; i++) {
+                        sx += list[i].cx;
+                        sy += list[i].cy;
                     }
-                } else if (inDressing) {
-                    door1.playerWasInDressing = true;
-                }
+                    return { x: sx / list.length, y: sy / list.length };
+                };
+                const airCenter = getGroupCenter(
+                    (Array.isArray(corridor.airNozzleProps) && corridor.airNozzleProps.length)
+                        ? corridor.airNozzleProps
+                        : props.filter(p => p.type === 'buffer_decon_air_n' || p.type === 'buffer_decon_air_s')
+                );
+                const liqCenter = getGroupCenter(
+                    (Array.isArray(corridor.liquidNozzleProps) && corridor.liquidNozzleProps.length)
+                        ? corridor.liquidNozzleProps
+                        : props.filter(p => p.type === 'buffer_decon_liquid_n' || p.type === 'buffer_decon_liquid_s')
+                );
+                const distAir = airCenter ? Math.hypot(player.x - airCenter.x, player.y - airCenter.y) : 9999;
+                const distLiq = liqCenter ? Math.hypot(player.x - liqCenter.x, player.y - liqCenter.y) : 9999;
 
-                // 2. 消毒流程状态机 (先高压气流喷雾 -> 红灯转绿灯 -> 消毒液喷洒 -> 红灯转绿灯 -> 门2解锁自动开启)
-                if (corridor.sprayState === 'air_spray') {
-                    corridor.airSpraying = true;
-                    corridor.liquidSpraying = false;
-                    if (corridor.sprayTimer > 0) {
-                        corridor.sprayTimer -= ff;
-                    } else {
-                        // 气流喷雾结束，绿灯亮起，紧接着启动消毒液喷淋
-                        corridor.airSpraying = false;
-                        corridor.sprayState = 'liquid_spray';
-                        corridor.sprayTimer = 180; // 消毒液喷淋持续 3 秒 (180 帧)
-                        corridor.liquidSpraying = true;
-                    }
-                } else if (corridor.sprayState === 'liquid_spray') {
+                const resetCorridorPass = (approachSide) => {
+                    corridor.stage = 'idle';
+                    corridor.direction = null;
+                    corridor.airProgress = 0;
+                    corridor.liquidProgress = 0;
                     corridor.airSpraying = false;
-                    corridor.liquidSpraying = true;
-                    if (corridor.sprayTimer > 0) {
-                        corridor.sprayTimer -= ff;
-                    } else {
-                        // 消毒液喷淋完毕，绿灯亮起，出口气密防爆门2自动解锁
-                        corridor.liquidSpraying = false;
-                        corridor.sprayState = 'done';
+                    corridor.liquidSpraying = false;
+                    corridor.airStatus = 'waiting';
+                    corridor.liquidStatus = 'waiting';
+                    corridor.sprayState = 'idle';
+                    corridor.sprayTimer = 0;
+                    if (approachSide !== undefined) corridor.lastApproachSide = approachSide;
+                };
+
+                const inCorridorTube = (Math.abs(w) <= halfW + 8);
+                // 玩家完全离开门体碰撞厚度的阈值 (门半厚 7 + 玩家移动碰撞半径 18 = 25px，防止关门夹人卡死)
+                const enterMargin = 25;
+                const exitMargin = 26;
+                const inDeconInterior = inCorridorTube && (s >= sDoor1 + enterMargin) && (s <= sDoor2 - enterMargin);
+                const distFromCorridor = Math.hypot(player.x - corridor.cx, player.y - corridor.cy);
+
+                // 0. 更衣区自动佩戴 / 摘下防毒面具（沿用通道更衣区分界与来向，进出各只记一笔日志）
+                const xLocal = s - halfL;
+                const yLocal = w;
+                const splitX = (typeof corridor.deconSplitS === 'number') ? (corridor.deconSplitS - halfL) : 0;
+                const splitS = splitX + halfL;
+                const inCorridorFloor = (Array.isArray(corridor.floorClipLocal) && corridor.floorClipLocal.length >= 3)
+                    ? pointInPoly2D(xLocal, yLocal, corridor.floorClipLocal)
+                    : (s >= 0 && s <= len && Math.abs(w) <= halfW);
+                if (inCorridorFloor) inAnyCorridorFloor = true;
+                const inDressingZone = inCorridorFloor && (s < Math.min(sDoor1, splitS) - 2);
+
+                if (inDressingZone && !corridor.playerWasInDressing) {
+                    const fromWestSide =
+                        (corridor.stage === 'done' && corridor.direction === 'inbound') ||
+                        ((corridor.stage === 'phase1' || corridor.stage === 'phase2') && corridor.direction === 'inbound') ||
+                        (corridor.stage === 'idle' && corridor.lastApproachSide === 'outer' && player.modelVariant === 'gasmask');
+                    const fromCentralSide =
+                        (corridor.stage === 'idle' && (corridor.lastApproachSide === 'inner' || corridor.lastApproachSide === null || player.modelVariant !== 'gasmask'));
+
+                    if (fromWestSide) {
+                        if (player.modelVariant !== 'default') {
+                            setPlayerModelVariant('default');
+                            if (typeof addLog === 'function') addLog('已自动摘下防毒面具');
+                        }
+                    } else if (fromCentralSide) {
+                        if (player.modelVariant !== 'gasmask') {
+                            setPlayerModelVariant('gasmask');
+                            if (typeof addLog === 'function') addLog('😷 已自动佩戴防毒面具');
+                        }
+                    }
+                }
+                corridor.playerWasInDressing = inDressingZone;
+
+                // 1. 待机阶段：记录玩家处于内侧还是外侧（外门从外面靠近即自动解锁开启，无需“出去过一次”）
+                if (corridor.stage === 'idle') {
+                    corridor.airSpraying = false;
+                    corridor.liquidSpraying = false;
+                    corridor.airStatus = 'waiting';
+                    corridor.liquidStatus = 'waiting';
+                    corridor.sprayState = 'idle';
+
+                    if (Math.abs(w) <= halfW + 105 && distFromCorridor <= halfL + 180) {
+                        if (s < sDoor1 - 4) {
+                            corridor.lastApproachSide = 'inner';
+                        } else if (s > sDoor2 + 4) {
+                            corridor.lastApproachSide = 'outer';
+                        }
+                    }
+
+                    // 进来的门保持解锁等待靠近；对面未通过消毒的门保持锁定
+                    if (corridor.lastApproachSide === 'outer') {
                         door2.isLocked = false;
+                        door1.isLocked = true;
+                    } else {
+                        door1.isLocked = false;
+                        door2.isLocked = true;
                     }
-                } else if (corridor.sprayState === 'done') {
+
+                    // 完整越过入口门进入消毒区：判定方向并锁定身后门（中途不反悔）
+                    if (inDeconInterior) {
+                        if (corridor.lastApproachSide === 'outer') {
+                            corridor.direction = 'inbound'; // 从外门进（回来）：液 -> 气
+                        } else if (corridor.lastApproachSide === 'inner') {
+                            corridor.direction = 'outbound'; // 从内门进（出去）：气 -> 液
+                        } else {
+                            corridor.direction = (Math.abs(s - sDoor2) < Math.abs(s - sDoor1)) ? 'inbound' : 'outbound';
+                        }
+                        corridor.stage = 'phase1';
+                        corridor.airProgress = 0;
+                        corridor.liquidProgress = 0;
+                        door1.isLocked = true;
+                        door2.isLocked = true;
+                    }
+                }
+
+                // 2. 消毒区工作阶段机（接近喷头组中心触发累积，离开暂停保留进度，双向顺序严格执行）
+                if (corridor.stage === 'phase1' || corridor.stage === 'phase2') {
+                    // 双向期间两扇门都锁定（身后门锁定且出口门未喷完不开）
+                    door1.isLocked = true;
+                    door2.isLocked = true;
+
+                    // 防瞬移出通道后的死锁兜底：若玩家已完全离开通道区域，自动重置待机
+                    if (s < sDoor1 - exitMargin || s > sDoor2 + exitMargin || distFromCorridor > halfL + 120) {
+                        resetCorridorPass(s > sDoor2 ? 'outer' : 'inner');
+                    } else {
+                        const isOutbound = (corridor.direction !== 'inbound');
+                        const activeType = (corridor.stage === 'phase1')
+                            ? (isOutbound ? 'air' : 'liquid')
+                            : (isOutbound ? 'liquid' : 'air');
+
+                        if (activeType === 'air') {
+                            const nearAir = (distAir <= triggerDist);
+                            corridor.liquidSpraying = false;
+                            corridor.liquidStatus = (corridor.stage === 'phase2') ? 'done' : 'waiting';
+                            if (nearAir) {
+                                corridor.airSpraying = true;
+                                corridor.airStatus = 'spraying';
+                                corridor.sprayState = 'air_spray';
+                                corridor.airProgress = Math.min(duration, corridor.airProgress + ff);
+                                corridor.sprayTimer = Math.max(0, duration - corridor.airProgress);
+                            } else {
+                                corridor.airSpraying = false;
+                                corridor.airStatus = 'waiting';
+                                corridor.sprayState = 'air_spray';
+                            }
+                            if (corridor.airProgress >= duration) {
+                                corridor.airSpraying = false;
+                                corridor.airStatus = 'done';
+                                if (corridor.stage === 'phase1') {
+                                    corridor.stage = 'phase2';
+                                } else {
+                                    corridor.stage = 'done';
+                                    corridor.sprayState = 'done';
+                                }
+                            }
+                        } else {
+                            const nearLiq = (distLiq <= triggerDist);
+                            corridor.airSpraying = false;
+                            corridor.airStatus = (corridor.stage === 'phase2') ? 'done' : 'waiting';
+                            if (nearLiq) {
+                                corridor.liquidSpraying = true;
+                                corridor.liquidStatus = 'spraying';
+                                corridor.sprayState = 'liquid_spray';
+                                corridor.liquidProgress = Math.min(duration, corridor.liquidProgress + ff);
+                                corridor.sprayTimer = Math.max(0, duration - corridor.liquidProgress);
+                            } else {
+                                corridor.liquidSpraying = false;
+                                corridor.liquidStatus = 'waiting';
+                                corridor.sprayState = 'liquid_spray';
+                            }
+                            if (corridor.liquidProgress >= duration) {
+                                corridor.liquidSpraying = false;
+                                corridor.liquidStatus = 'done';
+                                if (corridor.stage === 'phase1') {
+                                    corridor.stage = 'phase2';
+                                } else {
+                                    corridor.stage = 'done';
+                                    corridor.sprayState = 'done';
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 3. 两种都喷完：解锁前方出口门（靠近才自动开），身后门保持锁定；完整走出一侧门后重置下一趟
+                if (corridor.stage === 'done') {
                     corridor.airSpraying = false;
                     corridor.liquidSpraying = false;
+                    corridor.airStatus = 'done';
+                    corridor.liquidStatus = 'done';
+                    corridor.sprayState = 'done';
+
+                    if (corridor.direction === 'inbound') {
+                        door2.isLocked = true;
+                        door1.isLocked = false;
+                        if (s <= sDoor1 - exitMargin || distFromCorridor > halfL + 120) {
+                            resetCorridorPass('inner');
+                            door1.isLocked = false;
+                            door2.isLocked = true;
+                        }
+                    } else {
+                        door1.isLocked = true;
+                        door2.isLocked = false;
+                        if (s >= sDoor2 + exitMargin || distFromCorridor > halfL + 120) {
+                            resetCorridorPass('outer');
+                            door2.isLocked = false;
+                            door1.isLocked = true;
+                        }
+                    }
                 }
 
-                // 3. 气密防爆门1 (更衣区与消毒区间)：人靠近自动开启；进入消毒区锁定后强制平滑关闭
-                if (door1.isLocked) {
-                    if (door1.openProgress > 0) {
-                        door1.openProgress = Math.max(0, door1.openProgress - 0.05);
-                        door1.wheelAngle = (door1.wheelAngle || 0) + 0.25;
+                // 4. 气密防爆门开合更新 (内门 95px、外门 120px；未锁定且玩家靠近才开启；开门过半取消碰撞)
+                const updateAirtightDoor = (door, proxDist) => {
+                    if (door.isLocked) {
+                        if (door.openProgress > 0) {
+                            door.openProgress = Math.max(0, door.openProgress - 0.05 * ff);
+                            door.wheelAngle = (door.wheelAngle || 0) + 0.25 * ff;
+                        }
+                    } else {
+                        const distDoor = Math.hypot(player.x - door.cx, player.y - door.cy);
+                        if (distDoor < proxDist) {
+                            door.openProgress = Math.min(1.0, door.openProgress + 0.08 * ff);
+                            door.wheelAngle = (door.wheelAngle || 0) + 0.25 * ff;
+                        } else if (door.openProgress > 0) {
+                            door.openProgress = Math.max(0, door.openProgress - 0.05 * ff);
+                            door.wheelAngle = (door.wheelAngle || 0) + 0.25 * ff;
+                        }
                     }
-                } else {
-                    const distDoor1 = Math.hypot(player.x - door1.cx, player.y - door1.cy);
-                    if (distDoor1 < 95) {
-                        door1.openProgress = Math.min(1.0, door1.openProgress + 0.08);
-                        door1.wheelAngle = (door1.wheelAngle || 0) + 0.25;
-                    } else if (door1.openProgress > 0) {
-                        door1.openProgress = Math.max(0, door1.openProgress - 0.05);
-                        door1.wheelAngle = (door1.wheelAngle || 0) + 0.25;
-                    }
-                }
-                door1.noCollision = (door1.openProgress > 0.4);
+                    door.noCollision = (door.openProgress > 0.4);
+                };
 
-                // 4. 气密防爆门2 (消毒区最外侧出口)：喷雾完成后自动开启，未喷完锁死
-                if (door2.isLocked) {
-                    if (door2.openProgress > 0) {
-                        door2.openProgress = Math.max(0, door2.openProgress - 0.05);
-                        door2.wheelAngle = (door2.wheelAngle || 0) + 0.25;
-                    }
-                } else {
-                    const distDoor2 = Math.hypot(player.x - door2.cx, player.y - door2.cy);
-                    if (distDoor2 < 120 || corridor.sprayState === 'done') {
-                        door2.openProgress = Math.min(1.0, door2.openProgress + 0.08);
-                        door2.wheelAngle = (door2.wheelAngle || 0) + 0.25;
-                    } else if (door2.openProgress > 0) {
-                        door2.openProgress = Math.max(0, door2.openProgress - 0.05);
-                        door2.wheelAngle = (door2.wheelAngle || 0) + 0.25;
-                    }
+                updateAirtightDoor(door1, 95);
+                updateAirtightDoor(door2, 120);
+            });
+
+            // 兜底：只要离开左侧房间且不在任一缓冲通道内（如进更衣区后马上折返中室，或瞬移离开左侧房间），自动解除佩戴状态
+            if (!inAnyCorridorFloor && player.modelVariant === 'gasmask') {
+                const westRoomPoly = [
+                    { x: 150, y: 1200 },
+                    { x: 1055, y: 490 },
+                    { x: 1110, y: 860 },
+                    { x: 1132, y: 980 },
+                    { x: 1271, y: 1775 },
+                    { x: 1292, y: 1895 },
+                    { x: 1304, y: 1960 }
+                ];
+                if (!pointInPoly2D(player.x, player.y, westRoomPoly)) {
+                    setPlayerModelVariant('default');
+                    if (typeof addLog === 'function') addLog('已自动摘下防毒面具');
                 }
-                door2.noCollision = (door2.openProgress > 0.4);
             }
         }
 
@@ -4965,8 +5405,13 @@ function update() {
         if (!allBankCellsRevealed && typeof bankRevealGrid !== 'undefined' && bankRevealGrid.length > 0) {
             const cellSize = 60;
             let newlyRevealed = false;
-            for (let r = 0; r < bankGridRows; r++) {
-                for (let c = 0; c < bankGridCols; c++) {
+            // 2026-11-29：只扫玩家 240px 半径内的格（范围外的格 hypot 必 >240，不可能揭示；行列边界各多留 1 格余量）
+            const r0 = Math.max(0, Math.floor((player.y - 240) / cellSize));
+            const r1 = Math.min(bankGridRows - 1, Math.floor((player.y + 240) / cellSize));
+            const c0 = Math.max(0, Math.floor((player.x - 240) / cellSize));
+            const c1 = Math.min(bankGridCols - 1, Math.floor((player.x + 240) / cellSize));
+            for (let r = r0; r <= r1; r++) {
+                for (let c = c0; c <= c1; c++) {
                     if (!bankRevealGrid[r][c]) {
                         const cx = c * cellSize + cellSize / 2;
                         const cy = r * cellSize + cellSize / 2;
@@ -5013,7 +5458,7 @@ function update() {
     }
 
     if (playerInJammer) {
-        moveSpeed *= 0.45; // 误入暗幕者局部盲区：行动变迟缓 (类似 observer 进入玩家发动的盲区)
+        moveSpeed *= 0.45; // 误入干扰者盲区：行动变迟缓 (类似 observer 进入玩家发动的盲区)
         if (Math.random() < 0.1) {
             particles.push({
                 x: player.x + (Math.random() - 0.5) * 16,
@@ -5069,6 +5514,37 @@ function update() {
     
     if (dx !== 0 || dy !== 0) {
         if (dx !== 0 && dy !== 0) { dx *= 0.7071; dy *= 0.7071; }
+        // Level 8 专属：玩家位于任一斜缓冲通道内时，将已归一化的移动输入向量按通道倾斜角旋转，保证单键沿斜通道直行不撞墙不降速
+        if (currentLevelId === 'level7_test' && typeof props !== 'undefined' && Array.isArray(props)) {
+            for (let i = 0; i < props.length; i++) {
+                const corridor = props[i];
+                if (!corridor || corridor.type !== 'buffer_corridor_system') continue;
+                const len = corridor.length || 392;
+                const wid = corridor.width || 91.5;
+                const halfL = len * 0.5;
+                const halfW = wid * 0.5;
+                const corAngle = corridor.angle || 0;
+                const cosA = Math.cos(corAngle);
+                const sinA = Math.sin(corAngle);
+                const rx = player.x - corridor.cx;
+                const ry = player.y - corridor.cy;
+                const s = (rx * cosA + ry * sinA) + halfL;
+                const w = rx * (-sinA) + ry * cosA;
+                if (s >= -20 && s <= len + 20 && Math.abs(w) <= halfW + 8) {
+                    const halfPi = Math.PI * 0.5;
+                    const delta = corAngle - Math.round(corAngle / halfPi) * halfPi;
+                    if (delta !== 0) {
+                        const cosD = Math.cos(delta);
+                        const sinD = Math.sin(delta);
+                        const rdx = dx * cosD - dy * sinD;
+                        const rdy = dx * sinD + dy * cosD;
+                        dx = rdx;
+                        dy = rdy;
+                    }
+                    break;
+                }
+            }
+        }
         player.walkCycle += 0.22;
         if (typeof soundManager !== 'undefined') soundManager.playFootstep();
     } else { player.walkCycle = 0; }
@@ -5154,7 +5630,7 @@ function update() {
                 player.pendingBlindDamage = 0;
                 player.pendingBlindShieldDamage = 0;
                 player.lastHitTimer = 180;
-                if (typeof addLog === 'function') addLog('⚠️ 敌方盲区结束，累积伤害一并结算：护盾 -' + Math.ceil(ps) + '，血量 -' + Math.ceil(pd) + '！');
+                if (typeof addLog === 'function') addLog('⚠️ 敌方盲区结束，累积伤害一并结算：防弹衣 -' + Math.ceil(ps) + '，血量 -' + Math.ceil(pd) + '！');
                 // V11：检查模式下清算致死时自动回满不死（以便测试）；非检查模式正常 Game Over
                 if (player.hp <= 0) {
                     if (isInspectMode()) {
@@ -5188,19 +5664,19 @@ function update() {
             level0InfiniteBlindPaused = false;
             level0InfiniteBlindActiveLast = false;
             if (typeof addLog === 'function') {
-                addLog("全图盲区效果已到期");
+                addLog("无限盲区效果已到期");
             }
         }
     }
 
     if (blindActive) {
         // 压制校验：若玩家在开启自身盲区期间误入敌方盲区，自身盲区被强行瓦解！
-        // V23：L7/L8 没有干扰者，盲区主人是特殊敌人——文案与粒子走翡翠，不再误报“暗幕干扰区”+紫色
+        // V23：L7/L8 没有干扰者，盲区主人是特种兵——文案与粒子走翡翠，不再误报“暗幕干扰区”+紫色
         const jzState = (typeof inJammerBlindZone === 'function') ? inJammerBlindZone(player.x, player.y) : { inZone: false, jammer: null };
         if (jzState.inZone) {
             closeBlindZone("JAMMER DISRUPTED");
             const isSpecialZone = jzState.jammer && jzState.jammer.isSpecial;
-            addLog(isSpecialZone ? "⚠️ 误入特殊敌人翡翠盲区！便携式盲区发生器遭受严重脉冲干扰，盲区被强行瓦解！" : "⚠️ 误入暗幕干扰区，便携式盲区发生器遭受严重脉冲干扰，盲区被强行瓦解！");
+            addLog(isSpecialZone ? "⚠️ 误入特种兵盲区！盲区发生器遭受严重脉冲干扰，盲区被强行瓦解！" : "⚠️ 误入干扰者盲区，盲区发生器遭受严重脉冲干扰，盲区被强行瓦解！");
             if (typeof createExplosion === 'function') createExplosion(player.x, player.y, 14, isSpecialZone ? '#10b981' : '#C084FC');
         } else if (isKillstreakSupportedLevel(currentLevelId) && level0InfiniteBlindTimer > 0) {
             blindEnergy = MAX_BLIND_ENERGY;
@@ -5297,7 +5773,13 @@ function update() {
         p.life--;
         if (p.life <= 0) particles.splice(i, 1);
     }
-    
+
+    // 2026-11-29 第三轮优化：粒子统一截断到 120（createExplosion 内已有 cap，但其余约 8 处
+    // push 无上限；更新循环末统一截断削尖峰，只丢最老粒子，与 createExplosion 的 splice 语义一致）
+    if (particles.length > 120) {
+        particles.splice(0, particles.length - 120);
+    }
+
     for (let i = grenades.length - 1; i >= 0; i--) {
         let g = grenades[i];
         // V8：敌方手雷——已落地时只走引信倒计时（不移动）；引信归零才引爆（落地后才开始计时）
@@ -5334,7 +5816,7 @@ function update() {
         if (startsInPool && !endsInPool) {
             hitBoundary = true;
             if (typeof addLog === 'function') {
-                addLog("手榴弹无法扔出泳池外");
+                addLog("手雷无法扔出泳池外");
             }
         }
 
@@ -5655,7 +6137,8 @@ function update() {
                 diff = Math.atan2(Math.sin(diff), Math.cos(diff));
 
                 // 2026-11-09 重组 V4：加视线遮挡——墙/桌/L7 家具/闭合门挡住时不报警（之前只看距离+角度，墙后也被扫到就报警）
-                if (Math.abs(diff) < halfFov && !isCameraLineBlocked(cam.x, cam.y, player.x, player.y)) {
+                // 2026-11-21：摄像头视野改成不受墙/障碍物遮挡——只看距离+角度，删掉 isCameraLineBlocked 视线检查（与视锥画面同步）。
+                if (Math.abs(diff) < halfFov) {
                     inSight = true;
                 }
             }
@@ -5761,7 +6244,13 @@ function update() {
     }
 
     let aliveCount = 0;
-    const activeEnemiesUpdate = Array.isArray(enemies) ? enemies.slice() : [];
+    // 2026-11-29：列车关 aliveCount 每帧只算一次（原在敌人循环内每敌 filter，O(n²)）
+    let __aliveCountCache = null;
+    // 2026-11-29：循环内重复小调用提到循环外（每敌每帧 → 每帧一次；关卡与警报横幅在循环内不变。
+    // getPlayerEffectiveFOV 不提：循环内会关 jammerBlindActive，提了会让后算的敌人用旧视野）
+    const __updLevelId = (typeof getCurrentLevelId === 'function') ? getCurrentLevelId() : '';
+    const __updAlarmBannerEl = document.getElementById('alarm-banner');
+    const activeEnemiesUpdate = Array.isArray(enemies) ? enemies : [];
     activeEnemiesUpdate.forEach(e => {
         if (!e || typeof e !== 'object' || typeof e.hp !== 'number') return;
         if (e.hp <= 0) {
@@ -5776,7 +6265,7 @@ function update() {
         if (e.spawnGraceTimer > 0) e.spawnGraceTimer -= ff;
 
         // 2026-11-07 地狱关弹窗阶段敌人保持绝对静止，不靠近玩家也不攻击
-        const isLvl0Game = (typeof getCurrentLevelId === 'function' ? getCurrentLevelId() : '') === 'level0_test';
+        const isLvl0Game = __updLevelId === 'level0_test';
         if (isLvl0Game && ((window.__hellState && !window.__hellState.active) || document.getElementById('hell-choice-popup'))) {
             e.alert = false;
             e.alertCooldown = 0;
@@ -5805,14 +6294,14 @@ function update() {
         const distToPlayer = Math.hypot(pdx, pdy) || 1;
         const dist = distToPlayer;
 
-        // 暗幕者 (Jammer) 与 L7 特殊敌人局部盲区技能维护循环：
+        // 干扰者 (Jammer) 与 L7 特种兵盲区技能维护循环：
         // 规则：登场不默认开启，受到攻击时发动，或被玩家近身 (距离 < 200) 时发动；冷却结束后不自动开启
-        // V7：特殊敌人只在近身时诱捕触发（无受击/开场触发），颜色走翡翠
+        // V7：特种兵只在近身时诱捕触发（无受击/开场触发），颜色走翡翠
         if ((e.isJammer || e.isSpecial) && e.hp > 0) {
             const blindEndColor = e.isSpecial ? '#10b981' : '#C084FC';
             if (e.jammerBlindActive) {
                 e.jammerBlindDuration = (e.jammerBlindDuration || 540) - 1;
-                // V9：玩家脱离盲区即关闭（不必等 9 秒耗完；干扰者与特殊敌人通用）；玩家在盲区内时敌人保持警觉（进追击分支，不在圈内乱转）
+                // V9：玩家脱离盲区即关闭（不必等 9 秒耗完；干扰者与特种兵通用）；玩家在盲区内时敌人保持警觉（进追击分支，不在圈内乱转）
                 const bzx = (typeof e.jammerZoneX === 'number') ? e.jammerZoneX : e.x;
                 const bzy = (typeof e.jammerZoneY === 'number') ? e.jammerZoneY : e.y;
                 const playerInBlindNow = Math.hypot(player.x - bzx, player.y - bzy) <= (e.jammerBlindRadius || 130);
@@ -5831,7 +6320,7 @@ function update() {
                 if (e.jammerBlindCooldown > 0) {
                     e.jammerBlindCooldown--;
                 }
-                // 近身诱敌标准：玩家进入极近搏击/近身刺杀距离 (dist <= 85px) 时瞬间引爆局部盲区！
+                // 近身诱敌标准：玩家进入极近搏击/近身刺杀距离 (dist <= 85px) 时瞬间引爆盲区！
                 const distToPlayerNow = Math.hypot(player.x - e.x, player.y - e.y);
                 if (e.jammerBlindCooldown <= 0 && distToPlayerNow <= 85) {
                     if (e.isSpecial && typeof triggerSpecialBlind === 'function') {
@@ -5895,10 +6384,10 @@ function update() {
         }
 
         // 普通敌人 (非 Observer，非 Jammer，非 Cerberus，非 Demon，非 Special)：
-        // 误入玩家盲区 OR 误入暗幕者局部盲区 -> 被定住并缓慢迷茫游走
-        // 注意：暗幕者自身 (e.isJammer)、三头犬 (e.isCerberus)、恶魔 (e.isDemon) 不受迷茫定身限制！
+        // 误入玩家盲区 OR 误入干扰者盲区 -> 被定住并缓慢迷茫游走
+        // 注意：干扰者自身 (e.isJammer)、三头犬 (e.isCerberus)、恶魔 (e.isDemon) 不受迷茫定身限制！
         // 2026-11-02：恶魔不再被定住，只减视野+减速（用户要求）
-        // V8：特殊敌人也不被定住——它在自己的盲区内自由移动（正常移动，非瞬移；不必一直处于盲区中心），与干扰者同理（之前误把它当普通敌人定住了）
+        // V8：特种兵也不被定住——它在自己的盲区内自由移动（正常移动，非瞬移；不必一直处于盲区中心），与干扰者同理（之前误把它当普通敌人定住了）
         if ((inZone || inJammerZone) && !e.isObserver && !e.isJammer && !e.isCerberus && !e.isDemon && !e.isSpecial) {
             if (Math.random() < 0.1) e.confusedAngle = e.angle + (Math.random() - 0.5) * 2.2;
             e.angle += (e.confusedAngle - e.angle) * 0.12;
@@ -5980,8 +6469,7 @@ function update() {
         }
 
         const isTrainLvl = (typeof currentLevelId !== 'undefined' && currentLevelId === 'level6_train');
-        const alarmBannerEl = document.getElementById('alarm-banner');
-        const isGlobalAlarmActive = alarmBannerEl && alarmBannerEl.style.display !== 'none';
+        const isGlobalAlarmActive = __updAlarmBannerEl && __updAlarmBannerEl.style.display !== 'none';
 
         // 敌人未戒备时，只有当玩家【进入视锥扇形】且【未隐藏】且【无障碍物阻挡】时，才会触发警报！
         const canDetectPlayer = inEnemyFOV;
@@ -6020,7 +6508,7 @@ function update() {
         }
 
         let attractedToTrap = null;
-        // V9：陷阱吸引观察者 + 特殊敌人（之前只吸引观察者；L7/L8 没有观察者，雷形同虚设）
+        // V9：诱饵陷阱吸引观察者 + 特种兵（之前只吸引观察者；L7/L8 没有观察者，雷形同虚设）
         if ((e.isObserver || e.isSpecial) && traps.length > 0 && !(e.alert && !playerIsHidden && e.spawnGraceTimer <= 0)) {
             let closestDist = Infinity;
             traps.forEach(t => {
@@ -6042,15 +6530,15 @@ function update() {
                 if (typeof soundManager !== 'undefined') {
                     soundManager.playExplosion();
                 }
-                // 陷阱爆炸也加震屏，与音效同步（2026-11-02）
+                // 诱饵陷阱爆炸也加震屏，与音效同步（2026-11-02）
                 if (typeof window.__juiceAddTrauma === 'function') { window.__juiceAddTrauma(0.3); }
                 applyDamageToEnemy(e, e.maxHp + 100);
                 
                 const tIndex = traps.indexOf(attractedToTrap);
                 if (tIndex > -1) traps.splice(tIndex, 1);
-                // V23：L7/L8 没有观察者——陷阱只吸引特殊敌人，击杀日志绝不出现“观察者”；其他关卡（观察者真实存在）保持观察者文案
-                const isL78TrapKill = (typeof getCurrentLevelId === 'function') && (getCurrentLevelId() === 'level7_lab' || getCurrentLevelId() === 'level7_test');
-                addLog(e.isSpecial ? "特殊敌人已被陷阱消灭" : (isL78TrapKill ? "西装特工已被陷阱消灭" : "观察者已被陷阱消灭"));
+                // V23：L7/L8 没有观察者——诱饵陷阱只吸引特种兵，击杀日志绝不出现“观察者”；其他关卡（观察者真实存在）保持观察者文案
+                const isL78TrapKill = (__updLevelId === 'level7_lab' || __updLevelId === 'level7_test');
+                addLog(e.isSpecial ? "特种兵已被诱饵陷阱消灭" : (isL78TrapKill ? "西装特工已被诱饵陷阱消灭" : "观察者已被诱饵陷阱消灭"));
             } else {
                 const moveAngle = Math.atan2(tdy, tdx);
                 
@@ -6122,11 +6610,11 @@ function update() {
                 }
             }
 
-            // 暗幕干扰者 (Jammer) 在发动局部盲区期间的核心战术逻辑：
+            // 干扰者 (Jammer) 在发动盲区期间的核心战术逻辑：
             // 1. 严格停留在自身盲区范围内 (离中心不超过 jammerBlindRadius - 20)，绝不冒失跑出盲区！
             // 2. 避免傻站中心被盲狙猜中，沿烟雾内圈 (约 60~85px 半径) 灵活周旋与机动规避
             // 3. 挨打或近身引爆后获得爆发闪避移速与离子烟幕拖尾
-            // V7：特殊敌人在自己的翡翠盲区激活时同样留在圈内机动游弋
+            // V7：特种兵在自己的盲区激活时同样留在圈内机动游弋
             if ((e.isJammer || e.isSpecial) && e.jammerBlindActive) {
                 const zx = (typeof e.jammerZoneX === 'number') ? e.jammerZoneX : e.x;
                 const zy = (typeof e.jammerZoneY === 'number') ? e.jammerZoneY : e.y;
@@ -6142,7 +6630,7 @@ function update() {
                 let evadeTargetX = zx + Math.cos(e.jammerEvadeAngle || 0) * evadeRad;
                 let evadeTargetY = zy + Math.sin(e.jammerEvadeAngle || 0) * evadeRad;
 
-                // V9：盲区内战术——与被定住的玩家拉开距离远程攻击，并躲出玩家缩小后的视野（不再绕玩家 60px 转圈；干扰者与特殊敌人通用）
+                // V9：盲区内战术——与被定住的玩家拉开距离远程攻击，并躲出玩家缩小后的视野（不再绕玩家 60px 转圈；干扰者与特种兵通用）
                 const distPlayerToZone = Math.hypot(player.x - zx, player.y - zy);
                 if (distPlayerToZone < safeZoneRad) {
                     const effFov = (typeof getPlayerEffectiveFOV === 'function') ? getPlayerEffectiveFOV() : { fov: player.fov, viewDistance: player.viewDistance };
@@ -6206,7 +6694,8 @@ function update() {
                 }
 
                 // 防脱节/掉队机制 (Anti-straggler): 当玩家甩开敌人较远且在屏幕外时，敌人迅速在玩家相邻车厢中央走道合流包抄
-                const aliveCount = enemies.filter(en => en.hp > 0).length;
+                if (__aliveCountCache === null) __aliveCountCache = enemies.filter(en => en.hp > 0).length;
+                const aliveCount = __aliveCountCache;
                 if ((isGlobalAlarmActive || aliveCount <= 4) && Math.abs(pdx) > 950 && Math.abs(e.x - player.x) > (window.innerWidth || 1000)) {
                     e.stragglerTimer = (e.stragglerTimer || 0) + 1;
                     if (e.stragglerTimer > 70 || (e.stuckFrames && e.stuckFrames > 20)) {
@@ -6288,7 +6777,7 @@ function update() {
                     player.hp = Math.max(0, player.hp - 25);
                 }
                 player.lastHitTimer = 180;
-                addLog("🔥 遭到了地狱恶魔的烈焰利爪撕咬！");
+                addLog("🔥 遭到了恶魔的烈焰利爪撕咬！");
                 if (player.hp <= 0) { triggerGameOver(false); return; }
             }
             if (e.meleeCooldown > 0) e.meleeCooldown--;
@@ -6299,7 +6788,7 @@ function update() {
                 if (typeof player !== 'undefined' && player) {
                     e.angle = Math.atan2(player.y - e.y, player.x - e.x);
                 }
-                const isLvl0 = (typeof getCurrentLevelId === 'function' && getCurrentLevelId() === 'level0_test');
+                const isLvl0 = (__updLevelId === 'level0_test');
                 if (e.isDemon) {
                     // Level 0: 2026-11-01 下调——射速更慢 (42帧)，散布放宽，弹速降低；仍略强于普通关
                     e.shootCooldown = isLvl0 ? 42 : 28;
@@ -6319,7 +6808,7 @@ function update() {
                         });
                     });
                 } else {
-                    // V7：特殊敌人射速更快（第 1 波 43 帧、后期封顶 28 帧；原 58/38 帧）；特工射速不变
+                    // V7：特种兵射速更快（第 1 波 43 帧、后期封顶 28 帧；原 58/38 帧）；特工射速不变
                     e.shootCooldown = e.isSpecial ? Math.max(28, 45 - wave * 2) : Math.max(38, 60 - wave * 2);
                     e.flashTimer = 3;
                     if (typeof soundManager !== 'undefined') soundManager.playEnemyShoot();
@@ -6332,7 +6821,7 @@ function update() {
                 }
             }
             // V11：手雷（L7/L8 通用）——总延时约 2 秒（飞行约 1 秒 + 落地引信 1 秒，之前总计约 3 秒），伤害 100、爆炸半径 120；射程 600、≤320 才扔；投掷概率 50%
-            if ((typeof getCurrentLevelId === 'function' && (getCurrentLevelId() === 'level7_test' || getCurrentLevelId() === 'level7_lab')) && (e.isSpecial || e.isSuited) && e.hp > 0) {
+            if (((__updLevelId === 'level7_test' || __updLevelId === 'level7_lab')) && (e.isSpecial || e.isSuited) && e.hp > 0) {
                 e.grenadeCooldown = (e.grenadeCooldown || 0) - 1;
                 if (e.grenadeCooldown <= 0 && distToPlayer <= 320 && distToPlayer > 60 && checkVisible() && e.spawnGraceTimer <= 0) {
                     // V11：降低投掷概率（50% 才扔；没扔也等 8 秒再试，避免每帧重掷）
@@ -6362,7 +6851,7 @@ function update() {
                 }
             }
         } else if ((e.isJammer || e.isSpecial) && e.jammerBlindActive) {
-            // 暗幕干扰者未被警觉但盲区激活时，同样严格留在自身暗幕圈内机动游弋（V7：特殊敌人亦然）
+            // 干扰者未被警觉但盲区激活时，同样严格留在自身盲区圈内机动游弋（V7：特种兵亦然）
             const zx = (typeof e.jammerZoneX === 'number') ? e.jammerZoneX : e.x;
             const zy = (typeof e.jammerZoneY === 'number') ? e.jammerZoneY : e.y;
             const safeZoneRad = Math.max(35, (e.jammerBlindRadius || 130) - 22);
@@ -6528,44 +7017,30 @@ function update() {
         }
     }
 
-    const hpBar = document.getElementById('player-hp-bar');
-    if (hpBar) hpBar.style.width = (player.hp / player.maxHp * 100) + '%';
+    // 2026-11-29 第三轮优化：DOM HUD 脏检查——元素引用缓存一次，仅值变化时写；关卡色一次算出共用
+    const __hudLvl = (typeof getCurrentLevelId === 'function') ? getCurrentLevelId() : '';
+    const __hudLvlColor = (__hudLvl === 'level0_test') ? "#FF3344" : ((__hudLvl === 'level7_lab' || __hudLvl === 'level7_test') ? "#10b981" : "#00FF66");
+    __hudSetWidth('player-hp-bar', (player.hp / player.maxHp * 100));
+    __hudSetWidth('player-shield-bar', (player.shield / player.maxShield * 100));
+    __hudSetWidth('blind-energy-bar', (blindEnergy / MAX_BLIND_ENERGY * 100));
 
-    const shieldBar = document.getElementById('player-shield-bar');
-    if (shieldBar) shieldBar.style.width = (player.shield / player.maxShield * 100) + '%';
-
-    const blindBar = document.getElementById('blind-energy-bar');
-    if (blindBar) blindBar.style.width = (blindEnergy / MAX_BLIND_ENERGY * 100) + '%';
-    
     const isEn = (window.__gameLang === 'en');
-    const label = document.getElementById('blind-label');
-    if (label) {
-        if (blindActive) {
-            label.innerText = isEn ? "BLIND ZONE ACTIVE [SPACE]" : "盲区开启中 [SPACE]";
-            label.style.color = "#FF3344";
-        } else {
-            label.innerText = isEn ? "BLIND ZONE [SPACE]" : "盲区能量 [SPACE]";
-            label.style.color = (getCurrentLevelId() === 'level0_test') ? "#FF3344" : ((getCurrentLevelId() === 'level7_lab' || getCurrentLevelId() === 'level7_test') ? "#10b981" : "#00FF66");
-        }
+    if (blindActive) {
+        __hudSetText('blind-label', isEn ? "BLIND ZONE ACTIVE [SPACE]" : "盲区开启中 [SPACE]", "#FF3344");
+    } else {
+        __hudSetText('blind-label', isEn ? "BLIND ZONE [SPACE]" : "盲区能量 [SPACE]", __hudLvlColor);
     }
 
     const targetWave = getLevelTargetWave();
-    const waveTitle = document.getElementById('wave-title');
-    if (waveTitle) {
-        if (!window.__storyBriefingEnabled) {
-            waveTitle.innerText = isEn ? `WAVE: ${wave}` : `波次: ${wave}`;
-            waveTitle.style.color = (getCurrentLevelId() === 'level0_test') ? "#FF3344" : ((getCurrentLevelId() === 'level7_lab' || getCurrentLevelId() === 'level7_test') ? "#10b981" : "#00FF66");
-        } else if (window.__endlessMode) {
-            waveTitle.innerText = isEn ? `WAVE: ${wave} [ENDLESS]` : `波次: ${wave} [无尽坚守]`;
-            waveTitle.style.color = "#FFCC00";
-        } else {
-            waveTitle.innerText = isEn ? `WAVE: ${wave} / ${targetWave}` : `波次: ${wave} / 目标: ${targetWave}波`;
-            waveTitle.style.color = (getCurrentLevelId() === 'level0_test') ? "#FF3344" : ((getCurrentLevelId() === 'level7_lab' || getCurrentLevelId() === 'level7_test') ? "#10b981" : "#00FF66");
-        }
+    if (!window.__storyBriefingEnabled) {
+        __hudSetText('wave-title', isEn ? `WAVE: ${wave}` : `波次: ${wave}`, __hudLvlColor);
+    } else if (window.__endlessMode) {
+        __hudSetText('wave-title', isEn ? `WAVE: ${wave} [ENDLESS]` : `波次: ${wave} [无尽坚守]`, "#FFCC00");
+    } else {
+        __hudSetText('wave-title', isEn ? `WAVE: ${wave} / ${targetWave}` : `波次: ${wave} / 目标: ${targetWave}波`, __hudLvlColor);
     }
 
-    const enemiesLeft = document.getElementById('enemies-left');
-    if (enemiesLeft) enemiesLeft.innerText = aliveCount > 0 ? (isEn ? `HOSTILES: ${aliveCount}` : `剩余敌人: ${aliveCount}`) : (isEn ? "NEXT WAVE INCOMING..." : "下一波即将到来...");
+    __hudSetText('enemies-left', aliveCount > 0 ? (isEn ? `HOSTILES: ${aliveCount}` : `剩余敌人: ${aliveCount}`) : (isEn ? "NEXT WAVE INCOMING..." : "下一波即将到来..."));
 
     const scoreCount = document.getElementById('score-count');
     if (scoreCount) scoreCount.innerText = isEn ? `KILLS: ${killCount}` : `击杀数: ${killCount}`;
@@ -6604,7 +7079,8 @@ function drawZones() {
         ctx.fillRect(z.x, z.y, z.w, z.h);
         
         ctx.font = 'bold 9px monospace';
-        const txtW = ctx.measureText(z.name).width;
+        // 2026-11-29 第三轮优化：区域名宽度缓存（字体固定，文本作键；语言切换文本变即自动重测）
+        const txtW = (z._nameW && z._nameW.t === z.name) ? z._nameW.w : (z._nameW = { t: z.name, w: ctx.measureText(z.name).width }).w;
         const align = z.align || 'center';
         let labelX = z.labelX !== undefined ? z.labelX : (z.x + z.w / 2);
         let labelY = z.labelY !== undefined ? z.labelY : (z.y + 14);
@@ -6639,7 +7115,8 @@ function drawPropTagLabel(p) {
     ctx.save();
 
     ctx.font = 'bold 7.5px monospace';
-    const txtW = ctx.measureText(text).width;
+    // 2026-11-29 第三轮优化：标签宽度缓存（字体固定，文本作键；语言切换文本变即自动重测）
+    const txtW = (p._labelW && p._labelW.t === text) ? p._labelW.w : (p._labelW = { t: text, w: ctx.measureText(text).width }).w;
     let tagX = p.labelX !== undefined ? p.labelX : (p.x + (p.w - txtW) / 2);
     let tagY = p.labelY !== undefined ? p.labelY : (p.y - 5);
     
@@ -6679,13 +7156,48 @@ function drawPropTagLabel(p) {
     ctx.restore();
 }
 
+// 2026-11-29 第三轮优化：道具包围盒抽成共用函数并缓存一次（drawProps 与
+// drawAllPropLabels 原各算一遍；道具几何静态，p.x/p.y/p.points/circle/w/h 运行时不改，缓存安全；
+// 算不出包围盒的不缓存（_bbox 保持 null，下次重算，照画不漏画）
+function getPropBBox(p) {
+    if (p._bbox) return p._bbox;
+    let _b = null;
+    if (p.points && Array.isArray(p.points) && p.points.length) {
+        let _minX = Infinity, _maxX = -Infinity, _minY = Infinity, _maxY = -Infinity;
+        for (let _i = 0; _i < p.points.length; _i++) {
+            const _pt = p.points[_i];
+            if (typeof _pt.x !== 'number' || typeof _pt.y !== 'number') continue;
+            if (_pt.x < _minX) _minX = _pt.x;
+            if (_pt.x > _maxX) _maxX = _pt.x;
+            if (_pt.y < _minY) _minY = _pt.y;
+            if (_pt.y > _maxY) _maxY = _pt.y;
+        }
+        if (_minX !== Infinity) _b = { minX: _minX, maxX: _maxX, minY: _minY, maxY: _maxY };
+    } else if (p.circle && typeof p.circle.cx === 'number') {
+        const _r = p.circle.radius || 0;
+        _b = { minX: p.circle.cx - _r, maxX: p.circle.cx + _r, minY: p.circle.cy - _r, maxY: p.circle.cy + _r };
+    } else if (typeof p.cx === 'number' && typeof p.cy === 'number') {
+        const _hw = (typeof p.w === 'number' ? p.w : 50) / 2, _hh = (typeof p.h === 'number' ? p.h : 50) / 2;
+        _b = { minX: p.cx - _hw, maxX: p.cx + _hw, minY: p.cy - _hh, maxY: p.cy + _hh };
+    } else if (typeof p.x === 'number' && typeof p.y === 'number') {
+        _b = { minX: p.x, maxX: p.x + (p.w || 50), minY: p.y, maxY: p.y + (p.h || 50) };
+    }
+    if (_b) p._bbox = _b;
+    return _b;
+}
+
 function drawAllPropLabels() {
     props.forEach(p => {
         if (typeof isObjectRevealed === 'function' && !isObjectRevealed(p.x, p.y, p.w || 1, p.h || 1)) {
             return;
         }
+        // 2026-11-21：视口剔除修好——之前只按 X 轴、且只认 p.x/p.w；cx/cy + points 的道具（如 L8 试验台/培养舱）p.x 是 undefined，
+        // NaN 比较恒为 false，等于没剔除，全图每帧都画。现在按包围盒（points / circle / cx-cy / x-y）做 X+Y 剔除，留 400px 余量
+        // （盖住辉光/标签等画出包围盒的部分）；算不出包围盒的照画，不漏画。
         const camX = window.cameraX || 0;
-        if (p.x + (p.w || 50) < camX - 150 || p.x > camX + width + 150) {
+        const camY = window.cameraY || 0;
+        const _b = getPropBBox(p);
+        if (_b && (_b.maxX < camX - 400 || _b.minX > camX + width + 400 || _b.maxY < camY - 400 || _b.minY > camY + height + 400)) {
             return;
         }
         drawPropTagLabel(p);
@@ -7228,7 +7740,40 @@ window.drawSectorWorkstation = drawSectorWorkstation;
 // =========================================================
 // drawSectorWorkstationDynamic (migrated from level7_lab.js, 2026-11-05)
 // =========================================================
+// 2026-11-21 动态层节流缓存：动态内容（气泡/液滴/数字闪烁等）每 0.1s 重绘一次进离屏缓存，其余帧直接贴图。
+// 之前每帧对每个动态道具做上百次 arc/fill，是 L8 掉帧的主因。缓存按 (函数名, cx, cy) 区分道具；
+// 动态函数都在世界坐标里画（内部自己 translate(cx,cy)），所以缓存用“画布中心对准 (cx,cy)”的平移，与静态缓存同款。
+// 刷新间隔 0.1s（10Hz）：气泡/液滴周期约 1s，10Hz 更新肉眼基本看不出阶梯。
+// 注意：必须挂在 window 上——level7_test.js 是独立模块作用域，看不到 engine.js 的顶层函数（之前只声明为普通函数，
+// 左房间的包装器每帧报 ReferenceError，道具整批不画；中室的包装器在 engine.js 同文件内所以没事）。
+window.__dynDrawCached = function (ctx, key, w, h, cx, cy, redrawFn) {
+    const k = '__dyn_' + key + '_' + cx + '_' + cy;
+    let d = window[k];
+    const now = Date.now() * 0.001;
+    if (!d) {
+        const off = document.createElement('canvas');
+        off.width = Math.max(2, Math.ceil(w));
+        off.height = Math.max(2, Math.ceil(h));
+        d = window[k] = { canvas: off, w: Math.ceil(w), h: Math.ceil(h), lastT: -1 };
+    }
+    if (now - d.lastT >= 0.1 || d.lastT < 0) {
+        const octx = d.canvas.getContext('2d');
+        octx.clearRect(0, 0, d.canvas.width, d.canvas.height);
+        octx.save();
+        octx.translate(d.w / 2, d.h / 2);
+        octx.translate(-cx, -cy);
+        redrawFn(octx);
+        octx.restore();
+        d.lastT = now;
+    }
+    ctx.drawImage(d.canvas, cx - d.w / 2, cy - d.h / 2);
+};
+
+// 2026-11-21 动态层节流缓存：每 0.1s 重绘一次进离屏缓存，其余帧直接贴图（见 __dynDrawCached）。
 function drawSectorWorkstationDynamic(ctx, cx, cy, angle = 0, scale = 1.0) {
+    __dynDrawCached(ctx, 'drawSectorWorkstationDynamic', 340, 340, cx, cy, (octx) => drawSectorWorkstationDynamicImpl(octx, cx, cy, angle, scale));
+}
+function drawSectorWorkstationDynamicImpl(ctx, cx, cy, angle = 0, scale = 1.0) {
     const time = Date.now() * 0.001;
     const R_scr_out = 110, R_scr_in = 94;
 
@@ -8050,7 +8595,11 @@ window.drawCircularPodWorkstation = drawCircularPodWorkstation;
 // =========================================================
 // drawCircularPodWorkstationDynamic (migrated from level7_lab.js, 2026-11-05)
 // =========================================================
+// 2026-11-21 动态层节流缓存：每 0.1s 重绘一次进离屏缓存，其余帧直接贴图（见 __dynDrawCached）。
 function drawCircularPodWorkstationDynamic(ctx, cx, cy, angle = 0, scale = 1.0) {
+    __dynDrawCached(ctx, 'drawCircularPodWorkstationDynamic', 320, 320, cx, cy, (octx) => drawCircularPodWorkstationDynamicImpl(octx, cx, cy, angle, scale));
+}
+function drawCircularPodWorkstationDynamicImpl(ctx, cx, cy, angle = 0, scale = 1.0) {
     const time = Date.now() * 0.001;
 
     ctx.save();
@@ -8797,7 +9346,11 @@ window.drawTripleCubicleWorkstation = drawTripleCubicleWorkstation;
 // =========================================================
 // drawTripleCubicleWorkstationDynamic (migrated from level7_lab.js, 2026-11-05)
 // =========================================================
+// 2026-11-21 动态层节流缓存：每 0.1s 重绘一次进离屏缓存，其余帧直接贴图（见 __dynDrawCached）。
 function drawTripleCubicleWorkstationDynamic(ctx, cx, cy, angle = 0, scale = 1.0) {
+    __dynDrawCached(ctx, 'drawTripleCubicleWorkstationDynamic', 320, 160, cx, cy, (octx) => drawTripleCubicleWorkstationDynamicImpl(octx, cx, cy, angle, scale));
+}
+function drawTripleCubicleWorkstationDynamicImpl(ctx, cx, cy, angle = 0, scale = 1.0) {
     const time = Date.now() * 0.001;
 
     ctx.save();
@@ -9970,7 +10523,11 @@ window.drawConferenceTableSystem = drawConferenceTableSystem;
 // 会议桌动态层 (动静分离，2026-11-05)：全息光环呼吸 + 平板波形 + 灯珠光晕
 // 只画随时间变化的元素；静态部分已预渲染进缓存
 // =========================================================
+// 2026-11-21 动态层节流缓存：每 0.1s 重绘一次进离屏缓存，其余帧直接贴图（见 __dynDrawCached）。
 function drawConferenceTableSystemDynamic(ctx, cx, cy, radius = 155) {
+    __dynDrawCached(ctx, 'drawConferenceTableSystemDynamic', 420, 420, cx, cy, (octx) => drawConferenceTableSystemDynamicImpl(octx, cx, cy, radius));
+}
+function drawConferenceTableSystemDynamicImpl(ctx, cx, cy, radius = 155) {
     const time = Date.now() * 0.001;
     const numSeats = 12;
     const itemRadius = 118;
@@ -10336,7 +10893,11 @@ window.drawServerCluster = drawServerCluster;
 // 服务器集群动态层 (动静分离，2026-11-05)：信标灯 + 硬盘 LED + LCD 波形 + VU 柱 + LED 阵列
 // 只画随时间变化的元素；静态部分已预渲染进缓存
 // =========================================================
+// 2026-11-21 动态层节流缓存：每 0.1s 重绘一次进离屏缓存，其余帧直接贴图（见 __dynDrawCached）。
 function drawServerClusterDynamic(ctx, cx, cy, angle = 0, scale = 1.0) {
+    __dynDrawCached(ctx, 'drawServerClusterDynamic', 320, 220, cx, cy, (octx) => drawServerClusterDynamicImpl(octx, cx, cy, angle, scale));
+}
+function drawServerClusterDynamicImpl(ctx, cx, cy, angle = 0, scale = 1.0) {
     const time = Date.now() * 0.001;
 
     ctx.save();
@@ -10514,8 +11075,13 @@ function drawProps() {
         if (typeof isObjectRevealed === 'function' && !isObjectRevealed(p.x, p.y, p.w || 1, p.h || 1)) {
             return;
         }
+        // 2026-11-21：视口剔除修好——之前只按 X 轴、且只认 p.x/p.w；cx/cy + points 的道具（如 L8 试验台/培养舱）p.x 是 undefined，
+        // NaN 比较恒为 false，等于没剔除，全图每帧都画。现在按包围盒（points / circle / cx-cy / x-y）做 X+Y 剔除，留 400px 余量
+        // （盖住辉光/标签等画出包围盒的部分）；算不出包围盒的照画，不漏画。
         const camX = window.cameraX || 0;
-        if (p.x + (p.w || 50) < camX - 150 || p.x > camX + width + 150) {
+        const camY = window.cameraY || 0;
+        const _b = getPropBBox(p);
+        if (_b && (_b.maxX < camX - 400 || _b.minX > camX + width + 400 || _b.maxY < camY - 400 || _b.minY > camY + height + 400)) {
             return;
         }
         ctx.save();
@@ -12764,7 +13330,7 @@ function drawProps() {
             drawPropTagLabel(p);
 
         } else if (isSubwayLevel && (p.type === 'conveyor' || lbl.includes('TRAIN') || p.type === 'train')) {
-            // === 关卡 2 地铁列车：高辨识度现代不锈钢客运地铁 (Clean & Recognizable Subway Train) ===
+            // === 关卡 5 地铁列车：高辨识度现代不锈钢客运地铁 (Clean & Recognizable Subway Train) ===
             ctx.save();
             const isNorthbound = (p.y < ((typeof height !== 'undefined' ? height : 700) * 0.5) || lbl.includes('NORTHBOUND'));
 
@@ -14047,7 +14613,7 @@ function drawProps() {
             drawPropTagLabel(p);
 
         } else if (isSubwayLevel && lbl.includes('TICKET BOOTH')) {
-            // === 关卡 2 地铁票务中心工作台 (Subway Realistic Ticket Office Counter) ===
+            // === 关卡 5 地铁票务中心工作台 (Subway Realistic Ticket Office Counter) ===
             ctx.save();
             // 1. 基础落影
             ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
@@ -14160,7 +14726,7 @@ function drawProps() {
             drawPropTagLabel(p);
 
         } else if (isSubwayLevel && (lbl.includes('KIOSK 1') || lbl.includes('KIOSK 2') || (lbl.includes('KIOSK') && p.x < 300))) {
-            // === 关卡 2 地铁站厅自动售票机 / 充值终端 (Subway Automatic Ticket Vending Machine - TVM) ===
+            // === 关卡 5 地铁站厅自动售票机 / 充值终端 (Subway Automatic Ticket Vending Machine - TVM) ===
             ctx.save();
             // 1. 基础落影
             ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
@@ -14258,7 +14824,7 @@ function drawProps() {
             drawPropTagLabel(p);
 
         } else if (isSubwayLevel && (lbl === 'KIOSK' || lbl.includes('CONVENIENCE') || (lbl.includes('KIOSK') && p.x >= 300))) {
-            // === 关卡 2 地铁站台便民服务便利店 / 报刊亭 (Subway Platform Newsstand & Convenience Kiosk) ===
+            // === 关卡 5 地铁站台便民服务便利店 / 报刊亭 (Subway Platform Newsstand & Convenience Kiosk) ===
             ctx.save();
             // 1. 基础落影
             ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
@@ -14346,7 +14912,7 @@ function drawProps() {
             drawPropTagLabel(p);
 
         } else if (isSubwayLevel && lbl.includes('X-RAY')) {
-            // === 关卡 2 地铁进站安检双能 X 射线行李检查仪 (Subway Security Dual-Energy X-Ray Scanner) ===
+            // === 关卡 5 地铁进站安检双能 X 射线行李检查仪 (Subway Security Dual-Energy X-Ray Scanner) ===
             ctx.save();
             // 1. 基础落影
             ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
@@ -14459,7 +15025,7 @@ function drawProps() {
             drawPropTagLabel(p);
 
         } else if (isSubwayLevel && lbl.includes('BAGGAGE')) {
-            // === 关卡 2 地铁安检开箱复检与大件行李暂存区 (Subway Inspected Baggage Holding Staging Area) ===
+            // === 关卡 5 地铁安检开箱复检与大件行李暂存区 (Subway Inspected Baggage Holding Staging Area) ===
             ctx.save();
             // 1. 地面黄黑安全划线斑马隔离框 (Safety Demarcation Hatching Border)
             ctx.strokeStyle = 'rgba(245, 158, 11, 0.45)';
@@ -14565,7 +15131,7 @@ function drawProps() {
             drawPropTagLabel(p);
 
         } else if (isSubwayLevel && lbl.includes('CONSOLE')) {
-            // === 关卡 2 地铁列车运行综合调度与信号控制台 (Subway CTC Railway Traffic Dispatch Console) ===
+            // === 关卡 5 地铁列车运行综合调度与信号控制台 (Subway CTC Railway Traffic Dispatch Console) ===
             ctx.save();
             // 1. 基础落影
             ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
@@ -14670,7 +15236,7 @@ function drawProps() {
             drawPropTagLabel(p);
 
         } else if (isSubwayLevel && lbl.includes('SERVER')) {
-            // === 关卡 2 地铁通信信号 SCADA / ATS 高密服务器机柜 (Subway Signaling SCADA Server Racks) ===
+            // === 关卡 5 地铁通信信号 SCADA / ATS 高密服务器机柜 (Subway Signaling SCADA Server Racks) ===
             ctx.save();
             // 1. 基础落影
             ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
@@ -14737,7 +15303,7 @@ function drawProps() {
             drawPropTagLabel(p);
 
         } else if (isSubwayLevel && lbl.includes('CRATES')) {
-            // === 关卡 2 地铁工务段重型工业金属货箱与维保物资箱 (Subway Industrial Metal Cargo Lockers) ===
+            // === 关卡 5 地铁工务段重型工业金属货箱与维保物资箱 (Subway Industrial Metal Cargo Lockers) ===
             ctx.save();
             // 1. 基础落影
             ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
@@ -14809,7 +15375,7 @@ function drawProps() {
             drawPropTagLabel(p);
 
         } else if (isSubwayLevel && lbl.includes('GEAR')) {
-            // === 关卡 2 地铁线路轨道检修工具、液压起道器与路锥组 (Subway Track Repair Tools & Stash) ===
+            // === 关卡 5 地铁线路轨道检修工具、液压起道器与路锥组 (Subway Track Repair Tools & Stash) ===
             ctx.save();
             // 1. 基础落影
             ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
@@ -14886,7 +15452,7 @@ function drawProps() {
             drawPropTagLabel(p);
 
         } else if (isSubwayLevel && lbl.includes('GENERATOR')) {
-            // === 关卡 2 地铁地下车站应急备用重型柴油发电机组 (Subway Station Emergency Diesel Generator) ===
+            // === 关卡 5 地铁地下车站应急备用重型柴油发电机组 (Subway Station Emergency Diesel Generator) ===
             ctx.save();
             // 1. 基础落影
             ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
@@ -15130,7 +15696,7 @@ function drawProps() {
                     ctx.fillRect(seatX, seatY + seatH - 1.5, seatW, 1.5);
                 }
             } else if (isSubwaySeat) {
-                // ==================== 关卡 2 地铁站台不锈钢连排候车长椅 (Subway Platform Tandem Passenger Benches) ====================
+                // ==================== 关卡 5 地铁站台不锈钢连排候车长椅 (Subway Platform Tandem Passenger Benches) ====================
                 const isUp = (p.facing === 'up');
                 const numSeats = p.count || 4;
 
@@ -22069,15 +22635,33 @@ function applyObstacleTheme(obs) {
             ctx.lineWidth = 2.2;
             ctx.stroke();
         } else if (levelId === 'level7_test') {
-            // V22：墙体恢复原来深色扁平填色，移除 V14–V21 新加的渐变效果（用户：墙体不用管了）
-            ctx.fillStyle = (obs.type === 'low_wall') ? '#064e3b' : '#051914';
-            ctx.fill();
-            ctx.strokeStyle = (obs.type === 'low_wall') ? '#34d399' : '#10b981';
-            ctx.lineWidth = 2.2;
-            ctx.stroke();
-            ctx.strokeStyle = 'rgba(52, 211, 153, 0.35)';
-            ctx.lineWidth = 1;
-            ctx.stroke();
+            if (obs.isBufferCorridorWall && obs.points && obs.points.length >= 2) {
+                // 通道专属银白外墙（只改标记了 isBufferCorridorWall 的两扇通道外墙，不动共用墙体）
+                const bb = ensureObstacleBBox(obs);
+                const wallGrad = ctx.createLinearGradient(bb.minX, bb.minY, bb.maxX, bb.maxY);
+                wallGrad.addColorStop(0, '#94a3b8');
+                wallGrad.addColorStop(0.32, '#e2e8f0');
+                wallGrad.addColorStop(0.68, '#cbd5e1');
+                wallGrad.addColorStop(1, '#94a3b8');
+                ctx.fillStyle = wallGrad;
+                ctx.fill();
+                ctx.strokeStyle = '#1e293b';
+                ctx.lineWidth = 2.0;
+                ctx.stroke();
+                ctx.strokeStyle = '#38bdf8';
+                ctx.lineWidth = 0.9;
+                ctx.stroke();
+            } else {
+                // V22：墙体恢复原来深色扁平填色，移除 V14–V21 新加的渐变效果（用户：墙体不用管了）
+                ctx.fillStyle = (obs.type === 'low_wall') ? '#064e3b' : '#051914';
+                ctx.fill();
+                ctx.strokeStyle = (obs.type === 'low_wall') ? '#34d399' : '#10b981';
+                ctx.lineWidth = 2.2;
+                ctx.stroke();
+                ctx.strokeStyle = 'rgba(52, 211, 153, 0.35)';
+                ctx.lineWidth = 1;
+                ctx.stroke();
+            }
         } else {
             ctx.fillStyle = '#0f172a';
             ctx.fill();
@@ -22104,74 +22688,144 @@ function isWorldRectVisible(x, y, w, h, margin = 150) {
     return (x + w >= viewL && x <= viewR && y + h >= viewT && y <= viewB);
 }
 
+// 2026-11-29 第三轮优化：16px 墙面网格改 pattern 一次填充（原每格 strokeRect，
+// 每面墙 (w/16)*(h/16) 次调用）。平铺原点用 translate 对齐到 obs 左上角，
+// 与原逐格网格线位置一致；外框另有高光描边，远端边缘线不依赖网格。
+const __wallGridPatternCache = {};
+function getWallGridPattern(gridStroke) {
+    let pat = __wallGridPatternCache[gridStroke];
+    if (!pat) {
+        const tile = document.createElement('canvas');
+        tile.width = 16; tile.height = 16;
+        const tctx = tile.getContext('2d');
+        tctx.fillStyle = gridStroke;
+        tctx.fillRect(0, 0, 1, 16);
+        tctx.fillRect(0, 0, 16, 1);
+        pat = ctx.createPattern(tile, 'repeat');
+        __wallGridPatternCache[gridStroke] = pat;
+    }
+    return pat;
+}
+
+// 2026-11-29 第三轮优化：多边形墙体绘制体（抽出，供直接绘制与离屏烘焙共用同一份代码，视觉完全一致）
+function drawPolygonObstacleBody(obs, levelId) {
+    ctx.save();
+    try {
+        ctx.fillStyle = 'rgba(0,0,0,0.35)';
+        ctx.beginPath();
+        ctx.moveTo(obs.points[0].x + 3, obs.points[0].y + 3);
+        for (let i = 1; i < obs.points.length; i++) {
+            if (obs.points[i]) ctx.lineTo(obs.points[i].x + 3, obs.points[i].y + 3);
+        }
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.moveTo(obs.points[0].x, obs.points[0].y);
+        for (let i = 1; i < obs.points.length; i++) {
+            if (obs.points[i]) ctx.lineTo(obs.points[i].x, obs.points[i].y);
+        }
+        ctx.closePath();
+
+        applyObstacleTheme(obs);
+
+        if ((levelId === 'level7_test' || (levelId === 'level7_lab' && obs.label && obs.label.includes('HEAVY ARMORED WALL'))) && obs.points && obs.points.length >= 2) {
+            const isCorridorSilver = !!(levelId === 'level7_test' && obs.isBufferCorridorWall);
+            for (let i = 0; i < obs.points.length; i++) {
+                const p1 = obs.points[i];
+                const p2 = obs.points[(i + 1) % obs.points.length];
+                const segLen = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+                if (segLen >= 30) {
+                    const numRivets = Math.floor(segLen / 26);
+                    for (let r = 1; r <= numRivets; r++) {
+                        const t = r / (numRivets + 1);
+                        const rx = p1.x + (p2.x - p1.x) * t;
+                        const ry = p1.y + (p2.y - p1.y) * t;
+                        ctx.fillStyle = isCorridorSilver ? '#334155' : '#02120e';
+                        ctx.beginPath();
+                        ctx.arc(rx, ry, 2.2, 0, Math.PI * 2);
+                        ctx.fill();
+                        ctx.fillStyle = isCorridorSilver ? '#94a3b8' : '#064e3b';
+                        ctx.beginPath();
+                        ctx.arc(rx - 0.4, ry - 0.4, 1.4, 0, Math.PI * 2);
+                        ctx.fill();
+                        ctx.fillStyle = isCorridorSilver ? '#38bdf8' : '#34d399';
+                        ctx.beginPath();
+                        ctx.arc(rx - 0.6, ry - 0.6, 0.6, 0, Math.PI * 2);
+                        ctx.fill();
+                    }
+                }
+            }
+        }
+    } catch (e) {
+        console.error("Error drawing obstacle:", e);
+    } finally {
+        ctx.restore();
+    }
+}
+
+// 2026-11-29 第三轮优化：L7/L8 扁平多边形墙烘焙（阴影+填色+铆钉全烘进静态 canvas，
+// 每帧 1:1 贴图；墙静态、填色不含时间项，视觉完全一致）。缓存键含版本号 + 几何/主题签名，
+// 签名变化（点位/类型/通道墙标记/标签）即重烘；超大包围盒不烘焙，走原路径。
+const WALL_BAKE_VERSION = 1;
+function tryDrawBakedWall(obs, levelId, bb) {
+    if (levelId !== 'level7_test' && levelId !== 'level7_lab') return false;
+    if (obs.type !== 'solid' && obs.type !== 'poly_wall' && obs.type !== 'low_wall') return false;
+    if (!bb || bb.w <= 0 || bb.h <= 0 || bb.w > 3000 || bb.h > 3000) return false;
+    let sig = WALL_BAKE_VERSION * 1000003 + obs.points.length * 131;
+    for (let i = 0; i < obs.points.length; i++) {
+        const p = obs.points[i];
+        if (!p) continue;
+        sig = ((sig * 31 + Math.round(p.x * 100)) | 0) * 31 + Math.round(p.y * 100) | 0;
+    }
+    sig = (sig * 31 + (obs.isBufferCorridorWall ? 7 : 0)) | 0;
+    const bake = obs._wallBakeV1;
+    if (bake && bake.sig === sig && bake.levelId === levelId) {
+        ctx.drawImage(bake.canvas, bake.x, bake.y);
+        return true;
+    }
+    const PAD = 8;
+    const cw = Math.ceil(bb.w) + PAD * 2;
+    const ch = Math.ceil(bb.h) + PAD * 2;
+    const off = document.createElement('canvas');
+    off.width = cw; off.height = ch;
+    const bctx = off.getContext('2d');
+    const prevCtx = ctx;
+    try {
+        ctx = bctx;
+        bctx.translate(-bb.minX + PAD, -bb.minY + PAD);
+        drawPolygonObstacleBody(obs, levelId);
+    } finally {
+        ctx = prevCtx;
+    }
+    obs._wallBakeV1 = { canvas: off, x: bb.minX - PAD, y: bb.minY - PAD, sig: sig, levelId: levelId };
+    ctx.drawImage(off, bb.minX - PAD, bb.minY - PAD);
+    return true;
+}
+
 function drawObstacle(obs) {
     if (!obs) return;
-    if (typeof obs.draw === 'function') {
-        obs.draw(ctx);
-        return;
-    }
     const levelId = (typeof levelManager !== 'undefined' && levelManager.getCurrentLevel) ? levelManager.getCurrentLevel().id : '';
     const camX = Math.max(0, window.cameraX || 0);
     const camY = Math.max(0, window.cameraY || 0);
     const bb = ensureObstacleBBox(obs);
 
     const margin = (levelId === 'level0_test') ? 350 : 150;
-    if (bb.maxX < camX - margin || bb.minX > camX + width + margin) return;
-    if (bb.maxY < camY - margin || bb.minY > camY + height + margin) return;
+    // 2026-11-29 第三轮优化：包围盒剔除移到 obs.draw 分支前（原会议桌等自定义绘制离屏也白画）。
+    // 只有带真实几何（points/arc/circle 或 w/h）的才剔除：无几何的自定义绘制（如 angle=0 的
+    // 解剖台/托盘/水桶，只有 cx/cy，包围盒会退化成 0,0,0,0）照旧画，不漏画。自定义绘制常画出
+    // 包围盒外（会议桌 500px 缓存 vs r=155 包围盒，外延 95px），margin 150 足够盖住。
+    const hasGeom = (obs.points && Array.isArray(obs.points) && obs.points.length > 0) || !!obs.arc || !!obs.circle || ((obs.w || 0) > 0 && (obs.h || 0) > 0);
+    if (hasGeom && (bb.maxX < camX - margin || bb.minX > camX + width + margin || bb.maxY < camY - margin || bb.minY > camY + height + margin)) return;
+    if (typeof obs.draw === 'function') {
+        obs.draw(ctx);
+        return;
+    }
 
     if (obs.points && Array.isArray(obs.points) && obs.points.length > 0 && obs.points[0]) {
-        ctx.save();
-        try {
-            ctx.fillStyle = 'rgba(0,0,0,0.35)';
-            ctx.beginPath();
-            ctx.moveTo(obs.points[0].x + 3, obs.points[0].y + 3);
-            for (let i = 1; i < obs.points.length; i++) {
-                if (obs.points[i]) ctx.lineTo(obs.points[i].x + 3, obs.points[i].y + 3);
-            }
-            ctx.closePath();
-            ctx.fill();
-
-            ctx.beginPath();
-            ctx.moveTo(obs.points[0].x, obs.points[0].y);
-            for (let i = 1; i < obs.points.length; i++) {
-                if (obs.points[i]) ctx.lineTo(obs.points[i].x, obs.points[i].y);
-            }
-            ctx.closePath();
-
-            applyObstacleTheme(obs);
-
-            if ((levelId === 'level7_test' || (levelId === 'level7_lab' && obs.label && obs.label.includes('HEAVY ARMORED WALL'))) && obs.points && obs.points.length >= 2) {
-                for (let i = 0; i < obs.points.length; i++) {
-                    const p1 = obs.points[i];
-                    const p2 = obs.points[(i + 1) % obs.points.length];
-                    const segLen = Math.hypot(p2.x - p1.x, p2.y - p1.y);
-                    if (segLen >= 30) {
-                        const numRivets = Math.floor(segLen / 26);
-                        for (let r = 1; r <= numRivets; r++) {
-                            const t = r / (numRivets + 1);
-                            const rx = p1.x + (p2.x - p1.x) * t;
-                            const ry = p1.y + (p2.y - p1.y) * t;
-                            ctx.fillStyle = '#02120e';
-                            ctx.beginPath();
-                            ctx.arc(rx, ry, 2.2, 0, Math.PI * 2);
-                            ctx.fill();
-                            ctx.fillStyle = '#064e3b';
-                            ctx.beginPath();
-                            ctx.arc(rx - 0.4, ry - 0.4, 1.4, 0, Math.PI * 2);
-                            ctx.fill();
-                            ctx.fillStyle = '#34d399';
-                            ctx.beginPath();
-                            ctx.arc(rx - 0.6, ry - 0.6, 0.6, 0, Math.PI * 2);
-                            ctx.fill();
-                        }
-                    }
-                }
-            }
-        } catch (e) {
-            console.error("Error drawing obstacle:", e);
-        } finally {
-            ctx.restore();
-        }
+        // 2026-11-29：L7/L8 扁平墙先走烘焙（命中即贴图返回），其余走原绘制体
+        if (tryDrawBakedWall(obs, levelId, bb)) return;
+        drawPolygonObstacleBody(obs, levelId);
         return;
     }
 
@@ -22375,15 +23029,12 @@ function drawObstacle(obs) {
         ctx.fillStyle = grad;
         ctx.fillRect(obs.x, obs.y, obs.w, obs.h);
 
-        // 墙面混凝土网格纹理
-        ctx.strokeStyle = gridStroke;
-        ctx.lineWidth = 1;
-        const tileSize = 16;
-        for (let x = obs.x; x < obs.x + obs.w; x += tileSize) {
-            for (let y = obs.y; y < obs.y + obs.h; y += tileSize) {
-                ctx.strokeRect(x, y, Math.min(tileSize, obs.x + obs.w - x), Math.min(tileSize, obs.y + obs.h - y));
-            }
-        }
+        // 墙面混凝土网格纹理（2026-11-29：pattern 一次填充，替代逐格 strokeRect）
+        ctx.save();
+        ctx.translate(obs.x, obs.y);
+        ctx.fillStyle = getWallGridPattern(gridStroke);
+        ctx.fillRect(0, 0, obs.w, obs.h);
+        ctx.restore();
 
         // 高光描边
         ctx.strokeStyle = wallStroke;
@@ -22482,9 +23133,11 @@ function drawObstacle(obs) {
         ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
         ctx.fillRect(obs.x + 3, obs.y + 3, obs.w, obs.h);
 
-        let counterGrad = ctx.createLinearGradient(obs.x, obs.y, obs.x, obs.y + obs.h);
+        // 2026-11-29：渐变按需建（原顶上先建 1 个，默认分支又建 orangeGrad 丢弃掉一个）
+        let counterGrad = null;
         if ((levelId === 'level0_test' || levelId === 'level6_train')) {
             // 列车金库战术隔板矮墙
+            counterGrad = ctx.createLinearGradient(obs.x, obs.y, obs.x, obs.y + obs.h);
             counterGrad.addColorStop(0, '#292524');
             counterGrad.addColorStop(1, '#1c1917');
             ctx.fillStyle = counterGrad;
@@ -22494,6 +23147,7 @@ function drawObstacle(obs) {
             ctx.strokeRect(obs.x, obs.y, obs.w, obs.h);
         } else if (levelId === 'level5_hotel') {
             // 闪灵红酒店大堂：高级古典实木胡桃色矮墙/前台 (视线遮挡/阻挡枪弹/可抛越手雷)
+            counterGrad = ctx.createLinearGradient(obs.x, obs.y, obs.x, obs.y + obs.h);
             counterGrad.addColorStop(0, '#5A3825'); // 暖调胡桃木
             counterGrad.addColorStop(1, '#341D12'); // 深黑古董红木
             ctx.fillStyle = counterGrad;
@@ -22526,6 +23180,7 @@ function drawObstacle(obs) {
             ctx.strokeRect(obs.x, obs.y, obs.w, obs.h);
         } else if (levelId === 'level3_bank') {
             // 银行关卡：战术琥珀橙底色，明确标注橙色物理属性！（视线被遮挡、枪支被阻挡、手雷可抛越）
+            counterGrad = ctx.createLinearGradient(obs.x, obs.y, obs.x, obs.y + obs.h);
             counterGrad.addColorStop(0, '#D97706'); // 琥珀橙
             counterGrad.addColorStop(1, '#78350F'); // 深褐橙
             ctx.fillStyle = counterGrad;
@@ -22546,6 +23201,7 @@ function drawObstacle(obs) {
             }
         } else if (levelId === 'level4_yacht') {
             // 豪华游艇特殊属性低墙/护栏：深邃钛合金银灰，搭配精细拉丝钢格栅与极地冰蓝LED发光指示线
+            counterGrad = ctx.createLinearGradient(obs.x, obs.y, obs.x, obs.y + obs.h);
             counterGrad.addColorStop(0, '#334155'); // 磨砂钢灰 (Slate 700)
             counterGrad.addColorStop(1, '#0f172a'); // 深邃钛黑 (Slate 900)
             ctx.fillStyle = counterGrad;
@@ -22634,7 +23290,8 @@ function drawObstacle(obs) {
         ctx.font = 'bold 7.5px monospace';
         ctx.textAlign = 'left';
         ctx.textBaseline = 'alphabetic';
-        const txtW = ctx.measureText(text).width;
+        // 2026-11-29 第三轮优化：标签宽度缓存（字体固定，文本作键；语言切换文本变即自动重测）
+        const txtW = (obs._labelW && obs._labelW.t === text) ? obs._labelW.w : (obs._labelW = { t: text, w: ctx.measureText(text).width }).w;
         let labelX = obs.labelX !== undefined ? obs.labelX : (obs.x + 3);
         let labelY = obs.labelY !== undefined ? obs.labelY : (obs.y - 4);
         if (obs.labelY === undefined && obs.y < 95) {
@@ -22788,7 +23445,7 @@ function drawSecurityGates() {
 
         const isSubway = (currentLevelId === 'level2_subway');
         if (isSubway) {
-            // === 关卡 2 地铁站厅智能自动剪票/验票拍卡闸机 (Subway AFC Retractable Flap Turnstile Gate) ===
+            // === 关卡 5 地铁站厅智能自动剪票/验票拍卡闸机 (Subway AFC Retractable Flap Turnstile Gate) ===
             const isAlarm = (typeof gateAlarmCooldown !== 'undefined' && gateAlarmCooldown > 0);
             const pillarW = gate.w;
             const pillarH = 10;
@@ -23029,7 +23686,7 @@ const WEAPON_SVG = {
     3: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 44 30"><path fill="CURRENT" d="M1 13h24v-2h5v2h4v3h-4v2h-5v-2H10l-1 6H5l1-6H3v-3z M14 18h4v6h-4z"/></svg>',
     // 4 狙击枪：超长枪管 + 瞄准镜
     4: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 44 30"><path fill="CURRENT" d="M0 14h30v-1h4v1h4v2h-4v1h-4v-1H8l-2 4H3l2-4H2v-2z M18 10h8v3h-8z M20 8h4v2h-4z"/></svg>',
-    // 5 手榴弹：圆形弹体 + 拉环
+    // 5 手雷：圆形弹体 + 拉环
     5: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 44 30"><path fill="CURRENT" d="M22 8a9 9 0 1 0 0 18 9 9 0 0 0 0-18z M22 5h4v3h-4z M26 4a3 3 0 1 1 3 3"/></svg>',
     // 6 机枪：长枪身 + 弹箱 + 两脚架
     6: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 44 30"><path fill="CURRENT" d="M1 13h26v-2h6v2h4v3h-4v2h-6v-2H8l-2 5H3l2-5H2v-3z M14 18h8v6h-8z M10 24h3v3h-3z M24 24h3v3h-3z"/></svg>',
@@ -23499,6 +24156,9 @@ function drawWeaponSilhouetteOriginal(ctx, weaponId, x, y, w, h, color, isSelect
     ctx.restore();
 }
 
+// 武器剪影缓存（优化：drawWeaponSilhouette 每帧约 6–8 次调用，原来每次都 createElement + 2 倍下采样 + source-in 染色；剪影按（关卡组/武器/颜色/选中态/尺寸）不变，缓存后命中只剩一次 drawImage；键名带 V1 防旧格式复用）
+const __weaponSilhouetteCacheV1 = new Map();
+
 function drawWeaponSilhouette(ctx, weaponId, x, y, w, h, color, isSelected) {
     // L0 地狱关仍用原版 fillRect 画法；L1–L6 用 WEAPON_PHOTO_L16，L7/L8 用 WEAPON_PHOTO_L78（三级隔离，见上）
     const lvl = (typeof getCurrentLevelId === 'function') ? getCurrentLevelId() : '';
@@ -23531,14 +24191,21 @@ function drawWeaponSilhouette(ctx, weaponId, x, y, w, h, color, isSelected) {
             }
             // 剪影是白色的，用 source-in 染成武器颜色
             // 超采样 2 倍建离屏：掉落卡的世界框除以 viewScale 后很小（如 47x16），直接把 1100px 原图压进去再放大就变形；2 倍离屏再缩回，形状与武器栏一致
-            const SS = 2;
-            const off = document.createElement('canvas');
-            off.width = Math.max(Math.round(dw * SS), 2); off.height = Math.max(Math.round(dh * SS), 2);
-            const octx = off.getContext('2d');
-            octx.drawImage(img, 0, 0, off.width, off.height);
-            octx.globalCompositeOperation = 'source-in';
-            octx.fillStyle = color;
-            octx.fillRect(0, 0, off.width, off.height);
+            // 剪影缓存（优化）：同（关卡组/武器/颜色/选中态/尺寸）只建一次离屏，之后命中直接贴图
+            const _silKey = 'wsV1|' + (isL78 ? 78 : 16) + '|' + weaponId + '|' + color + '|' + isSelected + '|' + Math.round(w * 10) + 'x' + Math.round(h * 10);
+            let off = __weaponSilhouetteCacheV1.get(_silKey);
+            if (!off) {
+                const SS = 2;
+                off = document.createElement('canvas');
+                off.width = Math.max(Math.round(dw * SS), 2); off.height = Math.max(Math.round(dh * SS), 2);
+                const octx = off.getContext('2d');
+                octx.drawImage(img, 0, 0, off.width, off.height);
+                octx.globalCompositeOperation = 'source-in';
+                octx.fillStyle = color;
+                octx.fillRect(0, 0, off.width, off.height);
+                if (__weaponSilhouetteCacheV1.size >= 256) __weaponSilhouetteCacheV1.clear();
+                __weaponSilhouetteCacheV1.set(_silKey, off);
+            }
             ctx.drawImage(off, dx, dy, dw, dh);
         }
         ctx.restore();
@@ -23576,7 +24243,7 @@ function drawReloadProgress() {
     ctx.restore();
 }
 
-function drawWeaponIcons() {
+function drawWeaponIconsImpl() {
     const lvl = getCurrentLevelId();
     const isL78 = (lvl === 'level7_lab' || lvl === 'level7_test');
     if (!isL78) {
@@ -23587,12 +24254,15 @@ function drawWeaponIcons() {
 
         const isLevel0 = (getCurrentLevelId() === 'level0_test');
 
+        // 2026-12-05 修复：连杀栏在两个武器栏分支之外用了 startY，两个分支里的 const 都是块级作用域，L1–L6 每帧抛 ReferenceError；改成块顶 let、分支里赋值。
+        let startY;
+
         if (isLevel0) {
             // L0 地狱关：原版 46x46 武器栏（不动）
             const boxSize = 46;
             const gap = 10;
             const startX = 25;
-            const startY = height - 62;
+            startY = height - 62;
             const normalWeapons = [WEAPONS.TRIPLE_SHOTGUN, WEAPONS.RUNE_SCYTHE, WEAPONS.LAVA_CIRCLE, WEAPONS.SOUL_SIPHON];
 
             normalWeapons.forEach((w, index) => {
@@ -23655,7 +24325,7 @@ function drawWeaponIcons() {
             const boxW = 110, boxH = 45;
             const gap = 8;
             const startX = 25;
-            const startY = height - boxH - 12;
+            startY = height - boxH - 12;
             const normalWeapons = [WEAPONS.RIFLE, WEAPONS.PISTOL, WEAPONS.SMG, WEAPONS.SNIPER, WEAPONS.GRENADE];
 
             normalWeapons.forEach((w, index) => {
@@ -23790,7 +24460,7 @@ function drawWeaponIcons() {
                         ctx.strokeStyle = 'rgba(100, 116, 139, 0.4)';
                         ctx.stroke();
                     } else {
-                        drawWeaponSilhouette(ctx, r.id, x, y, ksBoxSize, ksBoxSize, 'rgba(100, 116, 139, 0.4)', false);
+                        drawWeaponSilhouetteOriginal(ctx, r.id, x, y, ksBoxSize, ksBoxSize, 'rgba(100, 116, 139, 0.4)', false);
                     }
 
                     ctx.fillStyle = '#64748B';
@@ -23822,7 +24492,7 @@ function drawWeaponIcons() {
                         ctx.fillStyle = grayColor;
                         ctx.fill();
                     } else {
-                        drawWeaponSilhouette(ctx, r.id, x, y, ksBoxSize, ksBoxSize, grayColor, false);
+                        drawWeaponSilhouetteOriginal(ctx, r.id, x, y, ksBoxSize, ksBoxSize, grayColor, false);
                     }
 
                     ctx.fillStyle = grayColor;
@@ -23854,7 +24524,7 @@ function drawWeaponIcons() {
                         ctx.fillStyle = orangeColor;
                         ctx.fill();
                     } else {
-                        drawWeaponSilhouette(ctx, r.id, x, y, ksBoxSize, ksBoxSize, orangeColor, true);
+                        drawWeaponSilhouetteOriginal(ctx, r.id, x, y, ksBoxSize, ksBoxSize, orangeColor, true);
                     }
 
                     ctx.fillStyle = orangeColor;
@@ -24108,6 +24778,50 @@ function drawWeaponIcons() {
             });
         }
     }
+}
+
+// 2026-11-29 第三轮优化：武器栏烘焙——框/武器名/键位/剪影/连杀格只在签名变化时重画进离屏，
+// 每帧贴图。签名覆盖全部影响输出的输入（关卡、语言、尺寸、解锁、当前武器、L7/8 各武器弹匣/
+// 备弹、步枪快慢机、连杀计数/弹药/无限盲区剩余秒与开关态）；60 帧强制重烘一次，兜底图片
+// 异步加载完成前 bake 到空白剪影的情况。栏区高 80px：覆盖连杀标题顶（startY-8 再往上约 11px）。
+let __weaponBarCache = null;
+function __weaponBarSignature() {
+    const lvl = getCurrentLevelId();
+    let s = lvl + '|' + (window.__gameLang || '') + '|' + width + 'x' + height
+        + '|' + (unlockedWeapons ? unlockedWeapons.join(',') : '')
+        + '|' + (currentWeapon ? currentWeapon.id : '')
+        + '|' + level0StreakCount + '|' + level0MgAmmo + '|' + level0UavAmmo
+        + '|' + Math.round(level0InfiniteBlindTimer / 60) + '|' + (level0InfiniteBlindTimer > 0 ? 1 : 0)
+        + '|' + (window.__l7RifleAutoMode ? 1 : 0);
+    if (lvl === 'level7_lab' || lvl === 'level7_test') {
+        const ids = [1, 2, 3, 4, 5];
+        for (let i = 0; i < ids.length; i++) {
+            const a = __l78AmmoGet(ids[i]);
+            if (a) s += '|' + a.mag + '/' + a.reserve;
+        }
+    }
+    return s;
+}
+function drawWeaponIcons() {
+    const sig = __weaponBarSignature();
+    const barH = 80;
+    const barY = height - barH;
+    let c = __weaponBarCache;
+    if (!c || c.sig !== sig || c.w !== width || c.h !== barH || currentFrameCount - c.frame >= 60) {
+        const off = document.createElement('canvas');
+        off.width = Math.max(2, width); off.height = barH;
+        const octx = off.getContext('2d');
+        const prevCtx = ctx;
+        try {
+            ctx = octx;
+            octx.translate(0, -barY);
+            drawWeaponIconsImpl();
+        } finally {
+            ctx = prevCtx;
+        }
+        c = __weaponBarCache = { canvas: off, sig: sig, w: width, h: barH, frame: currentFrameCount };
+    }
+    ctx.drawImage(c.canvas, 0, barY);
 }
 
 // 实验：大型武器展示框（右下角，220x90），显示当前武器大图
@@ -24399,20 +25113,12 @@ function drawCamera(cam) {
     const _isL7Cam = (cam.theme === 'l7');
     const _camRange = cam.fovRange || 320;
 
-    // 2026-11-07：视锥顶点移到镜头处（镜片中心在前方 16.5px）；扇形按遮挡裁剪（之前是纯圆扇形，弧线会穿墙、横贯其他扇形）
+    // 2026-11-07：视锥顶点移到镜头处（镜片中心在前方 16.5px）
+    // 2026-11-21：摄像头视野不再受墙/障碍物遮挡——扇形不再按遮挡裁剪（之前用 getVisionConePolygon 做射线裁剪，
+    // 面墙的摄像头视野几乎全被挡住）；下方扇形直接按满幅画。检测逻辑同步改（见摄像头检测处）。
     const _camA = cam.currentAngle;
     const _ax = Math.cos(_camA) * 16.5 * _camScale, _ay = Math.sin(_camA) * 16.5 * _camScale;
-    const _poly = (typeof getVisionConePolygon === 'function')
-        ? getVisionConePolygon(cam.x + _ax, cam.y + _ay, _camA, 0.9, _camRange)
-        : null;
     ctx.save();
-    if (_poly && _poly.length >= 3) {
-        ctx.beginPath();
-        ctx.moveTo(_poly[0].x - cam.x, _poly[0].y - cam.y);
-        for (let _pi = 1; _pi < _poly.length; _pi++) ctx.lineTo(_poly[_pi].x - cam.x, _poly[_pi].y - cam.y);
-        ctx.closePath();
-        ctx.clip();
-    }
     // 1. 监控扇区视觉：显著加强的半透明锥形光，保留高对比度原色且十分凸显 (Highly visible scan cone)
     ctx.fillStyle = cam.detecting ? 'rgba(255, 51, 51, 0.32)' : (_isL7Cam ? 'rgba(16, 185, 129, 0.16)' : 'rgba(0, 255, 102, 0.16)');
     ctx.beginPath();
@@ -25049,7 +25755,7 @@ function drawFrozenSatan(ctx, cx, cy) {
 }
 
 // =========================================================================
-// 地狱三头犬 (CERBERUS) 专属高度写实美术渲染系统 (三头·蛇毛·龙尾·双层护甲)
+// 地狱三头犬 (Cerberus) 专属高度写实美术渲染系统 (三头·蛇毛·龙尾·双层护甲)
 // =========================================================================
 function drawCerberus(e) {
     if (!e || typeof e !== 'object') return;
@@ -25579,7 +26285,7 @@ function drawAgent(x, y, angle, isPlayer, walkCycle, hitFlash, hp, maxHp, pendin
         ctx.save();
         ctx.strokeStyle = isL78Level ? '#38bdf8' : '#c084fc';
         ctx.shadowColor = isL78Level ? '#38bdf8' : '#a855f7';
-        ctx.shadowBlur = 20;
+        ctx.shadowBlur = 0; // 优化：敌人盲区描边去光晕（描边本身不变）
         ctx.lineWidth = 3.5;
         ctx.beginPath();
         if (isDemon) {
@@ -25646,7 +26352,7 @@ function drawAgent(x, y, angle, isPlayer, walkCycle, hitFlash, hp, maxHp, pendin
             ctx.font = 'bold 9.5px monospace';
             ctx.fillStyle = '#c084fc';
             ctx.shadowColor = '#a855f7';
-            ctx.shadowBlur = 10;
+            ctx.shadowBlur = 0; // 优化：敌人存伤文字去光晕（文字本身不变）
             ctx.textAlign = 'center';
             ctx.fillText(`⚡ 盲区存伤: +${pendingDamage}`, 0, isDemon ? -58 : -48);
             ctx.shadowBlur = 0;
@@ -25658,7 +26364,7 @@ function drawAgent(x, y, angle, isPlayer, walkCycle, hitFlash, hp, maxHp, pendin
     if (isDemon) {
         // ------------------- 纯魔物/恶魔生物渲染 (Pure Demonic Fiend Renderer) -------------------
         ctx.shadowColor = '#ff2200';
-        ctx.shadowBlur = alert ? 20 : 10;
+        ctx.shadowBlur = 0; // 优化：恶魔全身去光晕（翅膀/躯干/头颅形状颜色不变）
 
         // 1. 恶魔地狱翼 (Infernal Bat Wings spreading laterally along Y-axis)
         const wingFlap = Math.sin(walkCycle * 2.8) * 8;
@@ -25860,7 +26566,7 @@ function drawAgent(x, y, angle, isPlayer, walkCycle, hitFlash, hp, maxHp, pendin
     }
 
     // ------------------- 1.5 L7/L8 新敌人模型（Record 014 新画法，仅 L7/L8 默认敌人） -------------------
-    // 2026-11-09：L7/L8 每波全部刷新默认敌人（新模型 + 半弧护盾，无盲区技能）；主角、其他关卡、恶魔/干扰者/观察者保持原样。
+    // 2026-11-09：L7/L8 每波全部刷新默认敌人（新模型 + 敌方护盾，无盲区技能）；主角、其他关卡、恶魔/干扰者/观察者保持原样。
     const isNewModelEnemy = !isPlayer && isL78Level && !isDemon && !isJammer && !isObserver;
     let bodyGrad = null;
     let helmetGrad = null;
@@ -25896,7 +26602,7 @@ function drawAgent(x, y, angle, isPlayer, walkCycle, hitFlash, hp, maxHp, pendin
     if (isNewModelEnemy && bodyGrad) {
         ctx.fillStyle = bodyGrad;
         ctx.shadowColor = mainColor;
-        ctx.shadowBlur = 8;
+        ctx.shadowBlur = 0; // 优化：L8 默认敌人躯干去光晕（渐变填充不变）
     } else {
         ctx.fillStyle = baseTacticalColor;
     }
@@ -25965,13 +26671,13 @@ function drawAgent(x, y, angle, isPlayer, walkCycle, hitFlash, hp, maxHp, pendin
     // ------------------- 4. 技能与状态光环 -------------------
     if (!isSuited) {
     if (isInBlind && hp > 0) {
-        ctx.strokeStyle = isL78Level ? '#38bdf8' : '#FFFF00'; ctx.lineWidth = 2; ctx.shadowColor = isL78Level ? '#38bdf8' : '#FFFF00'; ctx.shadowBlur = 12;
+        ctx.strokeStyle = isL78Level ? '#38bdf8' : '#FFFF00'; ctx.lineWidth = 2; ctx.shadowColor = isL78Level ? '#38bdf8' : '#FFFF00'; ctx.shadowBlur = 0; // 优化：敌人盲区光环去光晕（圆环描边不变）
         ctx.beginPath(); ctx.arc(0, 0, 22, 0, Math.PI * 2); ctx.stroke();
         ctx.shadowBlur = 0;
     }
 
     if (isObserver && enemyShield > 0) {
-        ctx.strokeStyle = '#00CCFF'; ctx.lineWidth = 2; ctx.shadowColor = '#00CCFF'; ctx.shadowBlur = 8;
+        ctx.strokeStyle = '#00CCFF'; ctx.lineWidth = 2; ctx.shadowColor = '#00CCFF'; ctx.shadowBlur = 0; // 优化：观察者护盾环去光晕（圆环描边不变）
         ctx.beginPath(); ctx.arc(0, 0, 21, 0, Math.PI * 2); ctx.stroke();
         ctx.shadowBlur = 0;
     }
@@ -25979,9 +26685,9 @@ function drawAgent(x, y, angle, isPlayer, walkCycle, hitFlash, hp, maxHp, pendin
     if (enemyShield > 0 && (isJammer || (isL78Level && isNewModelEnemy))) {
         // 半弧形的高能前向护盾 (Front Semi-Arc Energy Shield)
         ctx.save();
-        ctx.strokeStyle = isL78Level ? '#10b981' : '#C084FC'; // L7/L8 默认敌人：半弧护盾改主题色
+        ctx.strokeStyle = isL78Level ? '#10b981' : '#C084FC'; // L7/L8 默认敌人：敌方护盾改主题色
         ctx.shadowColor = isL78Level ? '#10b981' : '#A855F7';
-        ctx.shadowBlur = 10;
+        ctx.shadowBlur = 0; // 优化：敌人护盾弧去光晕（弧线本身不变）
         ctx.lineWidth = 3.2;
         // 半弧：智能体正前方 (-Math.PI * 0.48 到 +Math.PI * 0.48)
         ctx.beginPath();
@@ -25991,7 +26697,7 @@ function drawAgent(x, y, angle, isPlayer, walkCycle, hitFlash, hp, maxHp, pendin
         // 内部微电弧
         ctx.strokeStyle = isL78Level ? '#A7F3D0' : '#F3E8FF'; // 内弧：浅绿
         ctx.lineWidth = 1.2;
-        ctx.shadowBlur = 4;
+        ctx.shadowBlur = 0; // 优化：敌人护盾内弧去光晕（弧线本身不变）
         ctx.beginPath();
         ctx.arc(0, 0, 20.5, -Math.PI * 0.42, Math.PI * 0.42);
         ctx.stroke();
@@ -26192,7 +26898,7 @@ function drawAgent(x, y, angle, isPlayer, walkCycle, hitFlash, hp, maxHp, pendin
             ctx.beginPath(); ctx.arc(28, 1, 4, 0, Math.PI * 2); ctx.fill();
             ctx.shadowBlur = 0;
         } else {
-            ctx.fillStyle = '#FF9900'; ctx.shadowColor = '#FF6600'; ctx.shadowBlur = 12;
+            ctx.fillStyle = '#FF9900'; ctx.shadowColor = '#FF6600'; ctx.shadowBlur = isPlayer ? 12 : 0; // 优化：枪口焰光晕只留给玩家（敌人只留焰形）
             ctx.beginPath(); ctx.arc(28, 3, 7.5, 0, Math.PI * 2); ctx.fill(); ctx.shadowBlur = 0;
         }
     }
@@ -26255,7 +26961,7 @@ function drawAgent(x, y, angle, isPlayer, walkCycle, hitFlash, hp, maxHp, pendin
         const lensColor = (isL78Level && isNewModelEnemy) ? '#22ff88' : mainColor;
         ctx.fillStyle = lensColor;
         ctx.shadowColor = lensColor;
-        ctx.shadowBlur = 6;
+        ctx.shadowBlur = isPlayer ? 6 : 0; // 优化：夜视仪镜片光晕只留给玩家（敌人只留镜片）
         ctx.beginPath();
         ctx.arc(9.7, -3.9, 1.2, 0, Math.PI * 2); // 1
         ctx.arc(10.0, -1.3, 1.2, 0, Math.PI * 2); // 2
@@ -26384,7 +27090,7 @@ function drawAgent(x, y, angle, isPlayer, walkCycle, hitFlash, hp, maxHp, pendin
 
         // 开火枪口焰
         if (flashTimer > 0) {
-            ctx.fillStyle = '#FF9900'; ctx.shadowColor = '#FF6600'; ctx.shadowBlur = 12;
+            ctx.fillStyle = '#FF9900'; ctx.shadowColor = '#FF6600'; ctx.shadowBlur = 0; // 优化：西装特工枪口焰去光晕（焰形不变）
             ctx.beginPath(); ctx.arc(28, 3, 7.5, 0, Math.PI * 2); ctx.fill(); ctx.shadowBlur = 0;
         }
 
@@ -26414,7 +27120,7 @@ function drawAgent(x, y, angle, isPlayer, walkCycle, hitFlash, hp, maxHp, pendin
         ctx.fillRect(5.5, 2.8, 4, 2.2);
         ctx.fillStyle = '#22ff88';
         ctx.shadowColor = '#22ff88';
-        ctx.shadowBlur = 6;
+        ctx.shadowBlur = 0; // 优化：西装特工镜片去光晕（镜片不变）
         ctx.beginPath();
         ctx.arc(9.7, -3.9, 1.2, 0, Math.PI * 2);
         ctx.arc(10.0, -1.3, 1.2, 0, Math.PI * 2);
@@ -27326,34 +28032,61 @@ function draw() {
             ctx.beginPath(); ctx.moveTo(1040, cy); ctx.lineTo(2160, cy); ctx.stroke();
         }
 
-        // C. Level 8 外接缓冲区通道专属地面 (向外沿法线精准倾斜，更衣区与消毒区金属科技地坪)
+        // C. Level 8 外接缓冲区通道专属地面 (银白科技地坪，对标门板浅灰 #94a3b8 / #cbd5e1 / #e2e8f0 + #38bdf8 蓝分界线)
         ctx.save();
         ctx.beginPath();
-        ctx.moveTo(1110, 860);
-        ctx.lineTo(402, 990);
-        ctx.lineTo(424, 1110);
-        ctx.lineTo(1132, 980);
+        ctx.moveTo(1111.61, 868.81);
+        ctx.lineTo(787.06, 1130.34);
+        ctx.lineTo(844.48, 1201.59);
+        ctx.lineTo(1130.39, 971.19);
         ctx.closePath();
-        ctx.fillStyle = '#061612';
+        ctx.fillStyle = '#cbd5e1';
         ctx.fill();
 
-        // 消毒区分区高耐磨金属不锈钢地坪
+        // 消毒区分区银灰不锈钢地坪
         ctx.beginPath();
-        ctx.moveTo(756, 925);
-        ctx.lineTo(402, 990);
-        ctx.lineTo(424, 1110);
-        ctx.lineTo(778, 1045);
+        ctx.moveTo(939.68, 1007.36);
+        ctx.lineTo(787.06, 1130.34);
+        ctx.lineTo(844.48, 1201.59);
+        ctx.lineTo(997.09, 1078.61);
         ctx.closePath();
-        ctx.fillStyle = '#031913';
+        ctx.fillStyle = '#94a3b8';
         ctx.fill();
 
-        // 门槛分界线与导电网格
-        ctx.strokeStyle = 'rgba(16, 185, 129, 0.35)';
+        // 门槛分界线 (屏幕蓝 #38bdf8)
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.75)';
         ctx.lineWidth = 1.6;
         ctx.beginPath();
-        ctx.moveTo(756, 925);
-        ctx.lineTo(778, 1045);
+        ctx.moveTo(939.68, 1007.36);
+        ctx.lineTo(997.09, 1078.61);
         ctx.stroke();
+
+        // 通道2银白底层地坪与门洞过渡地坪（直接读取 buffer_corridor_system_2 推导多边形，不动通道1）
+        const c2Bg = (typeof props !== 'undefined' && Array.isArray(props))
+            ? props.find(p => p && p.id === 'buffer_corridor_system_2')
+            : null;
+        if (c2Bg) {
+            const fillPolyPts = (pts, color) => {
+                if (!Array.isArray(pts) || pts.length < 3) return;
+                ctx.beginPath();
+                ctx.moveTo(pts[0].x, pts[0].y);
+                for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
+                ctx.closePath();
+                ctx.fillStyle = color;
+                ctx.fill();
+            };
+            fillPolyPts(c2Bg.thresholdWorldPoly, '#cbd5e1');
+            fillPolyPts(c2Bg.floorWorldPoly, '#cbd5e1');
+            fillPolyPts(c2Bg.deconWorldPoly, '#94a3b8');
+            if (Array.isArray(c2Bg.dividerWorldPts) && c2Bg.dividerWorldPts.length === 2) {
+                ctx.strokeStyle = 'rgba(56, 189, 248, 0.75)';
+                ctx.lineWidth = 1.6;
+                ctx.beginPath();
+                ctx.moveTo(c2Bg.dividerWorldPts[0].x, c2Bg.dividerWorldPts[0].y);
+                ctx.lineTo(c2Bg.dividerWorldPts[1].x, c2Bg.dividerWorldPts[1].y);
+                ctx.stroke();
+            }
+        }
 
         ctx.restore();
     } else {
@@ -27392,7 +28125,7 @@ function draw() {
     if (blindActive && blindZone) {
         ctx.save();
         if (level0InfiniteBlindTimer > 0) {
-            // 在 Level 3 银行关卡遮罩未关闭 (!level3TargetSecured) 时，不叠加全图盲区的黑化填充，仅保留绿色战术外框
+            // 在 Level 3 银行关卡遮罩未关闭 (!level3TargetSecured) 时，不叠加无限盲区的黑化填充，仅保留绿色战术外框
             const isLevel3MaskActive = (levelId === 'level3_bank' && !level3TargetSecured && player.hp > 0);
             const mapW = (levelId === 'level4_yacht') ? (window.level4MapWidth || 2400) : ((levelId === 'level0_test') ? (window.level0MapWidth || 3200) : ((levelId === 'level6_train') ? (window.level6MapWidth || 7200) : width));
             const mapH = (levelId === 'level4_yacht') ? 700 : ((levelId === 'level0_test') ? (window.level0MapHeight || 1000) : ((levelId === 'level6_train') ? (window.level6MapHeight || 240) : height));
@@ -27412,36 +28145,21 @@ function draw() {
         ctx.restore();
     }
 
-    // 渲染暗幕者 (Jammer) 发动的局部暗影盲区 (固定在发动点，不随暗幕者移动)
-    const jammerEnemies = Array.isArray(enemies) ? enemies.slice() : [];
+    // 渲染干扰者 (Jammer) 发动的局部暗影盲区 (固定在发动点，不随干扰者移动)
+    const jammerEnemies = Array.isArray(enemies) ? enemies : []; // 2026-11-29：draw 内不增删敌人，去掉每帧 slice 拷贝
     jammerEnemies.forEach(e => {
         if (!e || typeof e !== 'object' || typeof e.hp !== 'number') return;
-        // V7：干扰者紫色盲区与特殊敌人翡翠盲区共用此渲染，颜色按敌人类型区分
+        // V7：干扰者紫色盲区与特种兵盲区共用此渲染，颜色按敌人类型区分
         if (e.hp > 0 && (e.isJammer || e.isSpecial) && e.jammerBlindActive) {
             const rad = e.jammerBlindRadius || 130;
             const zx = (typeof e.jammerZoneX === 'number') ? e.jammerZoneX : e.x;
             const zy = (typeof e.jammerZoneY === 'number') ? e.jammerZoneY : e.y;
             const isSpecialBlind = !!e.isSpecial;
             ctx.save();
-            
-            // 局部暗影遮罩：深色虚空迷雾核心 (强遮光浓雾，阻断一切外部视线)——干扰者紫 / 特殊敌人翡翠
-            const grad = ctx.createRadialGradient(zx, zy, rad * 0.1, zx, zy, rad);
-            if (isSpecialBlind) {
-                grad.addColorStop(0, 'rgba(2, 18, 12, 0.98)');
-                grad.addColorStop(0.65, 'rgba(4, 36, 24, 0.95)');
-                grad.addColorStop(0.88, 'rgba(6, 60, 40, 0.90)');
-                grad.addColorStop(1, 'rgba(16, 120, 80, 0.75)');
-            } else {
-                grad.addColorStop(0, 'rgba(12, 4, 22, 0.98)');
-                grad.addColorStop(0.65, 'rgba(26, 8, 44, 0.95)');
-                grad.addColorStop(0.88, 'rgba(48, 14, 80, 0.90)');
-                grad.addColorStop(1, 'rgba(74, 20, 120, 0.75)');
-            }
-            
-            ctx.fillStyle = grad;
-            ctx.beginPath();
-            ctx.arc(zx, zy, rad, 0, Math.PI * 2);
-            ctx.fill();
+
+            // 局部暗影遮罩（2026-11-29：渐变盘预渲染 sprite，每帧贴图；脉冲环/时长弧/文字仍动态画）
+            const __jamSpr = getJammerDiscSprite(isSpecialBlind, rad);
+            ctx.drawImage(__jamSpr.canvas, zx - __jamSpr.half, zy - __jamSpr.half);
 
             // 边缘动态脉冲光环 (Pulsing Neon Perimeter)
             const pulse = Math.sin(Date.now() * 0.005) * 2;
@@ -27471,43 +28189,29 @@ function draw() {
             ctx.arc(zx, zy, rad + 3, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * durFraction);
             ctx.stroke();
 
-            // 局部盲区微型文字标签与倒计时
+            // 盲区微型文字标签与倒计时
             ctx.font = 'bold 8.5px monospace';
             ctx.fillStyle = isSpecialBlind ? 'rgba(167, 243, 208, 0.95)' : 'rgba(192, 132, 252, 0.95)';
             ctx.textAlign = 'center';
             const secLeft = ((e.jammerBlindDuration || 0) / 60).toFixed(1);
-            ctx.fillText(isSpecialBlind ? `EMERALD TRAP [${secLeft}s]` : `VOID OCCLUSION [${secLeft}s]`, zx, zy - rad - 7);
+            ctx.fillText(isSpecialBlind ? `BLIND ZONE [${secLeft}s]` : `BLIND ZONE [${secLeft}s]`, zx, zy - rad - 7);
 
             ctx.restore();
         }
     });
 
-    // V7：特殊敌人的圆形虚线框（跟随敌人，玩家在框内无法发动盲区）
-    const specialEnemies = Array.isArray(enemies) ? enemies.slice() : [];
+    // V7：特种兵的干扰区（跟随敌人，玩家在框内无法发动盲区）
+    const specialEnemies = Array.isArray(enemies) ? enemies : []; // 2026-11-29：draw 内不增删敌人，去掉每帧 slice 拷贝
     specialEnemies.forEach(e => {
         if (!e || typeof e !== 'object' || typeof e.hp !== 'number') return;
         if (e.hp > 0 && e.isSpecial) {
-            ctx.save();
-            // 极淡的翡翠底色，让框内区域可辨
-            ctx.fillStyle = 'rgba(16, 185, 129, 0.05)';
-            ctx.beginPath();
-            ctx.arc(e.x, e.y, SPECIAL_NOBLIND_RADIUS, 0, Math.PI * 2);
-            ctx.fill();
-            // 翡翠虚线圆框
-            ctx.strokeStyle = '#10b981';
-            ctx.shadowColor = '#059669';
-            ctx.shadowBlur = 8;
-            ctx.lineWidth = 2;
-            ctx.setLineDash([8, 6]);
-            ctx.beginPath();
-            ctx.arc(e.x, e.y, SPECIAL_NOBLIND_RADIUS, 0, Math.PI * 2);
-            ctx.stroke();
-            ctx.setLineDash([]);
-            ctx.restore();
+            // 2026-11-29：整环预渲染 sprite（底色 + shadowBlur 虚线框一次烘焙），每帧贴图
+            const __spSpr = getSpecialRingSprite();
+            ctx.drawImage(__spSpr.canvas, e.x - __spSpr.half, e.y - __spSpr.half);
         }
     });
 
-    // V9：陷阱（布雷）画在盲区暗色遮罩之后——之前画在道具层，玩家的盲区暗圈（rgba 0.92）盖住了它，布下的雷看不见
+    // V9：诱饵陷阱（布雷）画在盲区暗色遮罩之后——之前画在道具层，玩家的盲区暗圈（rgba 0.92）盖住了它，布下的雷看不见
     drawTraps();
 
     // V13：敌方盲区内累积的待结算伤害（盲区结束一并扣血），画在玩家头顶——移到所有盲区遮罩之后（之前画在 Jammer 盲区暗圈之前，被 0.75–0.98 不透明度的暗圈盖住看不见）；字体缩小 13px → 10px
@@ -27529,14 +28233,19 @@ function draw() {
         drawTacticalFOV(playerEye.x, playerEye.y, player.angle, effFov.fov, effFov.viewDistance, playerFovFill, playerFovStroke);
     }
 
-    const activeEnemies = Array.isArray(enemies) ? enemies.slice() : [];
+    // 2026-11-29：draw 内玩家侧计算提到循环外（draw 期间玩家位置/盲区状态冻结，每敌重算纯属浪费；
+    // 与 update 循环不同：draw 不改 jammerBlindActive，这里提是安全的）
+    const __drawEffFov = getPlayerEffectiveFOV();
+    const __drawPlayerInJammer = inJammerBlindZone(player.x, player.y).inZone;
+    const __drawPlayerInBlind = inBlindZone(player.x, player.y);
+    const activeEnemies = Array.isArray(enemies) ? enemies : []; // 2026-11-29：draw 内不增删敌人，去掉每帧 slice 拷贝
     activeEnemies.forEach(e => {
         if (!e || typeof e !== 'object' || typeof e.hp !== 'number') return;
         if (e.hp <= 0 && (typeof e.deathAlpha !== 'number' || e.deathAlpha <= 0)) return;
         if (typeof e.x !== 'number' || typeof e.y !== 'number' || isNaN(e.x) || isNaN(e.y)) return;
 
         // 1. 玩家视角与射线遮挡计算 (基于当前有效视野范围)
-        const effFov = getPlayerEffectiveFOV();
+        const effFov = __drawEffFov;
         const dx = e.x - player.x;
         const dy = e.y - player.y;
         const dist = Math.hypot(dx, dy);
@@ -27546,15 +28255,15 @@ function draw() {
 
         // 2. 判断敌人是否在玩家视角扇形内且无障碍物遮挡
         // 2026-11-10 重组 V6：加视线遮挡——canSee 不认 L7 家具，视锥被家具挡住时敌人仍会被画出来；与渲染用同一套视线段
-        const inSight = dist <= effFov.viewDistance && Math.abs(angleDiff) <= effFov.fov / 2 && canSee(player.x, player.y, e.x, e.y) && !isLineBlockedByVision(player.x, player.y, e.x, e.y);
+        const inSight = dist <= effFov.viewDistance && Math.abs(angleDiff) <= effFov.fov / 2 && getLosToPlayerCached(e);
 
         // 3. 判断敌人是否处于警戒或开火状态（发现玩家/向玩家射击）
         const isAttackingOrAlert = e.alert || e.state === 'attack' || e.state === 'shoot' || e.shootTimer > 0;
         const isInBlindTarget = inBlindZone(e.x, e.y);
 
-        // 暗幕者 (Jammer) 局部盲区交互逻辑：
+        // 干扰者 (Jammer) 盲区交互逻辑：
         const enemyInJammer = inJammerBlindZone(e.x, e.y).inZone;
-        const playerInJammer = inJammerBlindZone(player.x, player.y).inZone;
+        const playerInJammer = __drawPlayerInJammer;
         const lineCrossesJammer = (!playerInJammer) && (typeof isLineBlockedByJammerZone === 'function') && isLineBlockedByJammerZone(player.x, player.y, e.x, e.y);
 
         // 核心可见性判定规则：
@@ -27565,7 +28274,7 @@ function draw() {
         if (enemyInJammer && !playerInJammer) {
             isVisibleToPlayer = false; // 无法在外看穿盲区，需深入！
         } else if (lineCrossesJammer) {
-            isVisibleToPlayer = false; // 视线被暗幕盲区阻隔
+            isVisibleToPlayer = false; // 视线被盲区阻隔
         } else if (playerInJammer || enemyInJammer) {
             isVisibleToPlayer = inSight; // 深入盲区后或敌人处于盲区时，必须视锥重新扫到才可见
         } else {
@@ -27578,7 +28287,7 @@ function draw() {
 
         if (isVisibleToPlayer) {
             if (e.hp > 0) {
-                const playerInBlind = inBlindZone(player.x, player.y);
+                const playerInBlind = __drawPlayerInBlind;
                 let fovAngle = Math.PI / 3;
                 let fovRange = 260;
                 if (e.isCerberus) {
@@ -27632,6 +28341,10 @@ function draw() {
     const activeCameras = Array.isArray(cameras) ? cameras.slice() : [];
     activeCameras.forEach(cam => {
         if (!cam || typeof cam !== 'object') return;
+        // 2026-11-21：视口剔除——摄像头本体与视锥射程都进不了视口才跳过（视锥最长约 450，余量按射程+180 算；只跳过绘制，检测在 update 里照常跑）
+        const _camR = ((typeof cam.fovRange === 'number' && cam.fovRange > 0) ? cam.fovRange : 320) + 180;
+        const _cx = window.cameraX || 0, _cy = window.cameraY || 0;
+        if (cam.x < _cx - _camR || cam.x > _cx + width + _camR || cam.y < _cy - _camR || cam.y > _cy + height + _camR) return;
         if (levelId === 'level3_bank') {
             if (typeof isObjectRevealed === 'function' && !isObjectRevealed(cam.x, cam.y, 1, 1)) {
                 return;
@@ -27647,11 +28360,11 @@ function draw() {
     // UAV 敌人战术锁定框 (仅当非暂停、且手持 UAV 且剩余弹药 > 0 时生效，标注敌人类型如 OBSERVER / DEMON)
     if (!isPaused && isKillstreakSupportedLevel(levelId) && currentWeapon && currentWeapon.id === WEAPONS.UAV.id && level0UavAmmo > 0) {
         let tgtIdx = 1;
-        const uavEnemies = Array.isArray(enemies) ? enemies.slice() : [];
+        const uavEnemies = Array.isArray(enemies) ? enemies : []; // 2026-11-29：draw 内不增删敌人，去掉每帧 slice 拷贝
         uavEnemies.forEach(e => {
             if (!e || typeof e !== 'object' || typeof e.hp !== 'number' || e.hp <= 0) return;
             const enemyInJammer = (typeof inJammerBlindZone === 'function') ? inJammerBlindZone(e.x, e.y).inZone : false;
-            const playerInJammer = (typeof inJammerBlindZone === 'function') ? inJammerBlindZone(player.x, player.y).inZone : false;
+            const playerInJammer = __drawPlayerInJammer;
             if (enemyInJammer && !playerInJammer) return;
             ctx.save();
             ctx.translate(e.x, e.y);
@@ -27693,14 +28406,14 @@ function draw() {
     if (!isPaused && (levelId === 'level7_lab' || levelId === 'level7_test') && currentWeapon && currentWeapon.id === 5) {
         const worldMouse = getWorldMouse();
         const aimAngle = Math.atan2(worldMouse.y - player.y, worldMouse.x - player.x);
-        const l7Enemies = Array.isArray(enemies) ? enemies.slice() : [];
+        const l7Enemies = Array.isArray(enemies) ? enemies : []; // 2026-11-29：draw 内不增删敌人，去掉每帧 slice 拷贝
         
         l7Enemies.forEach(e => {
             if (!e || typeof e !== 'object' || typeof e.hp !== 'number' || e.hp <= 0) return;
             
             // 关键限制 1：榴弹不具备提前标记未发现敌人的能力！必须满足 player 能看见 enemy
             // 2026-11-10 重组 V6：加视线遮挡——canSee 不认 L7 家具，隔着家具也能锁定；与渲染用同一套视线段
-            const isVisible = canSee(player.x, player.y, e.x, e.y) && !isLineBlockedByVision(player.x, player.y, e.x, e.y);
+            const isVisible = getLosToPlayerCached(e);
             if (!isVisible) return;
             
             // 关键限制 2：瞄准判定（玩家准星方向与敌人的夹角小于 0.35 rad，或距离鼠标/玩家很近）
@@ -28031,6 +28744,9 @@ function draw() {
             for (const cam of cameras) { if (cam) cam.__inBlindZone = inBlindZone(cam.x, cam.y); }
         }
     } catch (e3) {}
+    if (levelId === 'level7_test' && typeof window.__drawL8LabFlicker === 'function') {
+        try { window.__drawL8LabFlicker(ctx, minScreenX, minScreenY, maxScreenX, maxScreenY); } catch (e) { console.error('lab flicker:', e); }
+    }
     if (window.__drawLightingPass) { try { window.__drawLightingPass(ctx, { obstacles: obstacles, cameras: cameras, props: props, player: (typeof player !== 'undefined' ? player : (typeof window !== 'undefined' ? window.player : null)), enemies: (typeof enemies !== 'undefined' ? enemies : []), width: width, height: height, cameraX: window.cameraX || 0, cameraY: window.cameraY || 0, levelId: (typeof getCurrentLevelId === 'function' ? getCurrentLevelId() : ''), playerEffFov: (typeof getPlayerEffectiveFOV === 'function' ? getPlayerEffectiveFOV() : null) }); } catch (e2) { console.error("lighting pass:", e2); } }
     } catch (e) {
         console.error("Error during draw world:", e);
@@ -28067,7 +28783,7 @@ function gameLoop() {
     lastLoopTimestamp = now;
     if (dt > 0.05) dt = 0.05; // Cap delta time at 50ms to prevent math jumps after tab idle/switching
     if (dt < 0.001) dt = 0.001;
-    const frameFactor = Math.min(1.8, Math.max(0.4, dt / (1 / 60)));
+    const frameFactor = Math.min(3.0, Math.max(0.4, dt / (1 / 60)));
 
     window.__frameFactor = frameFactor;
 
