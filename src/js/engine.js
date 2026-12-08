@@ -1451,8 +1451,8 @@ function checkEnemyWallCollision(x, y, radius = 14) {
             if (!p || p.noCollision) continue;
             // 2026-11-09：L7 临时——敌人可直接越过全部道具（含闭合的重型防爆门），缓解卡墙
             if (isL7) continue;
-            // 仅未开启的重型防护门/安检门在物理上阻挡敌人，一般桌椅陈设全部无视
-            const isHeavyGate = p.type === 'heavy_auto_door' || p.type === 'security_gate';
+            // 仅未开启的重型防护门/气密防爆门/安检门在物理上阻挡敌人，一般桌椅陈设无视
+            const isHeavyGate = p.type === 'heavy_auto_door' || p.type === 'airtight_blast_door' || p.type === 'security_gate';
             if (!isHeavyGate) continue;
             if (p.openProgress !== undefined && p.openProgress > 0.4) continue;
 
@@ -1668,11 +1668,12 @@ function findNextGridWaypoint(e, toX, toY) {
 
     let found = false;
     let iterations = 0;
-    const maxIterations = 800;
+    const maxIterations = Math.max(800, totalCells);
     const dirs = [[0, 1], [0, -1], [1, 0], [-1, 0], [1, 1], [-1, 1], [1, -1], [-1, -1]];
+    let qHead = 0;
 
-    while (queue.length > 0 && iterations++ < maxIterations) {
-        const [cx, cy] = queue.shift();
+    while (qHead < queue.length && iterations++ < maxIterations) {
+        const [cx, cy] = queue[qHead++];
         if (cx === goalC && cy === goalR) {
             found = true;
             break;
@@ -1841,6 +1842,324 @@ function randomL7MiddleRoomWaypoint() {
     return mid.length > 0 ? mid[Math.floor(Math.random() * mid.length)] : 0;
 }
 
+// L8（level7_test）左房间多边形、双向缓冲通道几何与敌人跨房间寻路辅助函数
+const L8_WEST_ROOM_POLY = [
+    { x: 150, y: 1200 },
+    { x: 1055, y: 490 },
+    { x: 1110, y: 860 },
+    { x: 1132, y: 980 },
+    { x: 1271, y: 1775 },
+    { x: 1292, y: 1895 },
+    { x: 1304, y: 1960 }
+];
+
+function l8PointInPoly2D(px, py, poly) {
+    let inside = false;
+    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+        const xi = poly[i].x, yi = poly[i].y;
+        const xj = poly[j].x, yj = poly[j].y;
+        const intersect = ((yi > py) !== (yj > py)) &&
+            (px < (xj - xi) * (py - yi) / ((yj - yi) || 1e-9) + xi);
+        if (intersect) inside = !inside;
+    }
+    return inside;
+}
+
+function isPointInL8CorridorTube(corridor, px, py) {
+    if (!corridor) return false;
+    const len = corridor.length || 392;
+    const wid = corridor.width || 91.5;
+    const halfL = len * 0.5;
+    const halfW = wid * 0.5;
+    const cosA = Math.cos(corridor.angle || 0);
+    const sinA = Math.sin(corridor.angle || 0);
+    const rx = px - corridor.cx;
+    const ry = py - corridor.cy;
+    const s = (rx * cosA + ry * sinA) + halfL;
+    const w = rx * (-sinA) + ry * cosA;
+    return (Math.abs(w) <= halfW && s >= 0 && s <= len);
+}
+
+function getL8CorridorAtPoint(px, py) {
+    if (typeof props === 'undefined' || !Array.isArray(props)) return null;
+    for (let i = 0; i < props.length; i++) {
+        const p = props[i];
+        if (p && p.type === 'buffer_corridor_system' && isPointInL8CorridorTube(p, px, py)) {
+            return p;
+        }
+    }
+    return null;
+}
+
+function getPlayerL8Corridor() {
+    if (typeof player === 'undefined' || !player) return null;
+    return getL8CorridorAtPoint(player.x, player.y);
+}
+
+function getL8CorridorGeom(corridor) {
+    if (!corridor || typeof props === 'undefined' || !Array.isArray(props)) return null;
+    if (!corridor._door1) corridor._door1 = corridor.door1Id ? props.find(p => p.id === corridor.door1Id) : props.find(p => p.id === 'airtight_door_1');
+    if (!corridor._door2) corridor._door2 = corridor.door2Id ? props.find(p => p.id === corridor.door2Id) : props.find(p => p.id === 'airtight_door_2');
+    const door1 = corridor._door1;
+    const door2 = corridor._door2;
+    if (!door1 || !door2) return null;
+
+    const len = corridor.length || 392;
+    const wid = corridor.width || 91.5;
+    const halfL = len * 0.5;
+    const halfW = wid * 0.5;
+    const cosA = Math.cos(corridor.angle || 0);
+    const sinA = Math.sin(corridor.angle || 0);
+
+    const project = (px, py) => {
+        const rx = px - corridor.cx;
+        const ry = py - corridor.cy;
+        return {
+            s: (rx * cosA + ry * sinA) + halfL,
+            w: rx * (-sinA) + ry * cosA
+        };
+    };
+    const unproj = (s, w) => {
+        const xL = s - halfL;
+        return {
+            x: corridor.cx + xL * cosA - w * sinA,
+            y: corridor.cy + xL * sinA + w * cosA
+        };
+    };
+    const sDoor1 = project(door1.cx, door1.cy).s;
+    const sDoor2 = project(door2.cx, door2.cy).s;
+    const getGroupCenter = (list) => {
+        if (!Array.isArray(list) || list.length === 0) return null;
+        let sx = 0, sy = 0;
+        for (let i = 0; i < list.length; i++) {
+            sx += list[i].cx;
+            sy += list[i].cy;
+        }
+        return { x: sx / list.length, y: sy / list.length };
+    };
+    const rawAirCenter = getGroupCenter(
+        (Array.isArray(corridor.airNozzleProps) && corridor.airNozzleProps.length)
+            ? corridor.airNozzleProps
+            : props.filter(p => p.type === 'buffer_decon_air_n' || p.type === 'buffer_decon_air_s')
+    );
+    const rawLiqCenter = getGroupCenter(
+        (Array.isArray(corridor.liquidNozzleProps) && corridor.liquidNozzleProps.length)
+            ? corridor.liquidNozzleProps
+            : props.filter(p => p.type === 'buffer_decon_liquid_n' || p.type === 'buffer_decon_liquid_s')
+    );
+
+    const hasSideDoorway = !!corridor.doorwayThresholdLocal;
+    let thS = 0;
+    let thH = 14;
+    let rawMidWaitPt;
+    let rawDressingEntryPt;
+    if (hasSideDoorway) {
+        const th = corridor.doorwayThresholdLocal;
+        thS = th.x + th.w * 0.5 + halfL;
+        thH = th.h || 14;
+        rawMidWaitPt = unproj(thS, halfW + thH + 40);
+        rawDressingEntryPt = unproj(thS, 0);
+    } else {
+        rawMidWaitPt = unproj(-40, 0);
+        rawDressingEntryPt = unproj(45, 0);
+    }
+    const rawWestWaitPt = unproj(len + 50, 0);
+    const rawMidSafePt = hasSideDoorway ? unproj(thS, halfW + thH + 48) : unproj(-55, 0);
+    const rawWestSafePt = unproj(len + 65, 0);
+    const sNozzleMid = (rawAirCenter && rawLiqCenter)
+        ? (project(rawAirCenter.x, rawAirCenter.y).s + project(rawLiqCenter.x, rawLiqCenter.y).s) * 0.5
+        : (sDoor1 + sDoor2) * 0.5;
+    const rawNozzleMidPt = unproj(sNozzleMid, 0);
+
+    // 关联对应重型自动门（通道 1 西上门 / 通道 2 西下门）
+    if (!corridor._heavyDoor) {
+        let bestHd = null;
+        let bestHdDist = Infinity;
+        for (let i = 0; i < props.length; i++) {
+            const p = props[i];
+            if (!p || p.type !== 'heavy_auto_door') continue;
+            const d = Math.hypot((p.cx || 0) - rawMidWaitPt.x, (p.cy || 0) - rawMidWaitPt.y);
+            if (d < bestHdDist) {
+                bestHdDist = d;
+                bestHd = p;
+            }
+        }
+        if (bestHd && bestHdDist < 180) corridor._heavyDoor = bestHd;
+    }
+    const heavyDoor = corridor._heavyDoor || null;
+
+    // 校验各航点必须落在空地上（排除处于门洞中的动态门体，不卡静墙）
+    const ensureClearCorridorPt = (pt) => {
+        if (!pt || typeof checkEnemyWallCollision !== 'function') return pt;
+        if (!checkEnemyWallCollision(pt.x, pt.y, 12)) return pt;
+        const doors = [door1, door2, heavyDoor].filter(Boolean);
+        const saved = doors.map(d => d.noCollision);
+        for (let i = 0; i < doors.length; i++) doors[i].noCollision = true;
+        const blockedByStatic = checkEnemyWallCollision(pt.x, pt.y, 12);
+        let out = pt;
+        if (blockedByStatic) {
+            let found = false;
+            for (let r = 6; r <= 30 && !found; r += 6) {
+                for (let k = 0; k < 8; k++) {
+                    const ang = (k * Math.PI) / 4;
+                    const tx = pt.x + Math.cos(ang) * r;
+                    const ty = pt.y + Math.sin(ang) * r;
+                    if (!checkEnemyWallCollision(tx, ty, 12)) {
+                        out = { x: tx, y: ty };
+                        found = true;
+                        break;
+                    }
+                }
+            }
+        }
+        for (let i = 0; i < doors.length; i++) doors[i].noCollision = saved[i];
+        return out;
+    };
+
+    const airCenter = ensureClearCorridorPt(rawAirCenter);
+    const liqCenter = ensureClearCorridorPt(rawLiqCenter);
+    const nozzleMidPt = ensureClearCorridorPt(rawNozzleMidPt);
+    const midWaitPt = ensureClearCorridorPt(rawMidWaitPt);
+    const dressingEntryPt = ensureClearCorridorPt(rawDressingEntryPt);
+    const westWaitPt = ensureClearCorridorPt(rawWestWaitPt);
+    const midSafePt = ensureClearCorridorPt(rawMidSafePt);
+    const westSafePt = ensureClearCorridorPt(rawWestSafePt);
+    const door1Pt = { x: door1.cx, y: door1.cy };
+    const door2Pt = { x: door2.cx, y: door2.cy };
+    const centralMouthPt = (hasSideDoorway && heavyDoor)
+        ? { x: heavyDoor.cx, y: heavyDoor.cy }
+        : unproj(0, 0);
+    const westMouthPt = unproj(len, 0);
+
+    const inFloor = (px, py) => {
+        const pr = project(px, py);
+        if (Array.isArray(corridor.floorClipLocal) && corridor.floorClipLocal.length >= 3) {
+            return l8PointInPoly2D(pr.s - halfL, pr.w, corridor.floorClipLocal);
+        }
+        return pr.s >= 0 && pr.s <= len && Math.abs(pr.w) <= halfW;
+    };
+
+    return {
+        corridor, door1, door2, heavyDoor, len, wid, halfL, halfW, cosA, sinA,
+        project, unproj, sDoor1, sDoor2, airCenter, liqCenter, nozzleMidPt,
+        door1Pt, door2Pt, centralMouthPt, westMouthPt,
+        hasSideDoorway, thS, thH, midWaitPt, dressingEntryPt, westWaitPt, midSafePt, westSafePt, inFloor
+    };
+}
+
+function getL8RoomSide(x, y) {
+    if (typeof props !== 'undefined' && Array.isArray(props)) {
+        for (let i = 0; i < props.length; i++) {
+            const p = props[i];
+            if (!p || p.type !== 'buffer_corridor_system') continue;
+            const g = getL8CorridorGeom(p);
+            if (!g) continue;
+            const pr = g.project(x, y);
+            if (g.inFloor(x, y)) {
+                if (pr.s < g.sDoor1) return 'central';
+                if (pr.s > g.sDoor2) return 'west';
+                return 'decon';
+            }
+            if (g.hasSideDoorway && Math.abs(pr.s - g.thS) <= 64 && pr.w >= 0 && pr.w <= g.halfW + g.thH + 8) {
+                return 'central';
+            }
+            if (!g.hasSideDoorway && Math.abs(pr.w) <= g.halfW + 4 && pr.s >= -32 && pr.s < g.sDoor1) {
+                return 'central';
+            }
+        }
+    }
+    return l8PointInPoly2D(x, y, L8_WEST_ROOM_POLY) ? 'west' : 'central';
+}
+
+function isPointNearAnyL8CorridorMouth(px, py, threshold = 100) {
+    if (typeof props === 'undefined' || !Array.isArray(props)) return false;
+    for (let i = 0; i < props.length; i++) {
+        const p = props[i];
+        if (!p || p.type !== 'buffer_corridor_system') continue;
+        const g = getL8CorridorGeom(p);
+        if (!g) continue;
+        if (Math.hypot(px - g.centralMouthPt.x, py - g.centralMouthPt.y) < threshold) return true;
+        if (Math.hypot(px - g.westMouthPt.x, py - g.westMouthPt.y) < threshold) return true;
+    }
+    return false;
+}
+
+function l8RoomWaypointIndices(roomSide) {
+    if (typeof waypoints === 'undefined' || !waypoints || waypoints.length === 0) return [];
+    const strict = [];
+    const relaxed = [];
+    for (let i = 0; i < waypoints.length; i++) {
+        const w = waypoints[i];
+        if (!w) continue;
+        const inWest = l8PointInPoly2D(w.x, w.y, L8_WEST_ROOM_POLY);
+        if (roomSide === 'west') {
+            if (!inWest) continue;
+            relaxed.push(i);
+            if (!isPointNearAnyL8CorridorMouth(w.x, w.y, 100)) strict.push(i);
+        } else {
+            if (inWest || w.x < 1055 || w.x > 2145) continue;
+            relaxed.push(i);
+            if (!isPointNearAnyL8CorridorMouth(w.x, w.y, 100)) strict.push(i);
+        }
+    }
+    return strict.length > 0 ? strict : relaxed;
+}
+
+function randomL8RoomWaypoint(roomSide) {
+    const list = l8RoomWaypointIndices(roomSide);
+    return list.length > 0 ? list[Math.floor(Math.random() * list.length)] : 0;
+}
+
+function buildL8CorridorWaypoints(corridor, dir) {
+    const g = getL8CorridorGeom(corridor);
+    if (!g) return [];
+    const airPt = g.airCenter || g.nozzleMidPt;
+    const liqPt = g.liqCenter || g.nozzleMidPt;
+    const outboundPts = [
+        { x: g.midWaitPt.x, y: g.midWaitPt.y, role: 'waitIn' },
+        { x: g.dressingEntryPt.x, y: g.dressingEntryPt.y, role: 'dress' },
+        { x: g.door1Pt.x, y: g.door1Pt.y, role: 'door1' },
+        { x: airPt.x, y: airPt.y, role: 'air' },
+        { x: liqPt.x, y: liqPt.y, role: 'liq' },
+        { x: g.door2Pt.x, y: g.door2Pt.y, role: 'door2' },
+        { x: g.westWaitPt.x, y: g.westWaitPt.y, role: 'waitOut' }
+    ];
+    if (dir === 'inbound') {
+        const rev = outboundPts.slice().reverse().map(p => ({ x: p.x, y: p.y, role: p.role }));
+        rev[0].role = 'waitIn';
+        rev[rev.length - 1].role = 'waitOut';
+        return rev;
+    }
+    return outboundPts;
+}
+
+function canStartL8CorridorRun(e, corridor, dir) {
+    if (!e || !corridor) return false;
+    if (corridor.stage && corridor.stage !== 'idle') return false;
+    if (getPlayerL8Corridor()) return false;
+    const g = getL8CorridorGeom(corridor);
+    if (!g) return false;
+    // 玩家离该通道口 < 150px 时不开始过；通道管内有玩家时也不开始过
+    if (typeof player !== 'undefined' && player) {
+        if (isPointInL8CorridorTube(corridor, player.x, player.y)) return false;
+        const dCentral = Math.hypot(player.x - g.centralMouthPt.x, player.y - g.centralMouthPt.y);
+        const dWest = Math.hypot(player.x - g.westMouthPt.x, player.y - g.westMouthPt.y);
+        if (dCentral < 150 || dWest < 150) return false;
+    }
+    // 每条通道管内同一时间最多一只巡逻敌
+    if (typeof enemies !== 'undefined' && Array.isArray(enemies)) {
+        for (let i = 0; i < enemies.length; i++) {
+            const other = enemies[i];
+            if (!other || other === e || other.hp <= 0) continue;
+            if (isPointInL8CorridorTube(corridor, other.x, other.y)) return false;
+            if (other.corridorRun && other.corridorRun.corridorId === corridor.id && (other.corridorRun.enteredTube || other.corridorRun.stepIndex >= 1)) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
 // 智能巡逻航点选择 (带距离防抖与冰湖防误入逻辑)
 function selectNextWaypoint(e) {
     if (typeof waypoints === 'undefined' || !waypoints || waypoints.length === 0) return;
@@ -1850,8 +2169,12 @@ function selectNextWaypoint(e) {
     }
 
     // 2026-11-09：L7 固定只在中间房间巡逻——候选航点只取中间房间（x 1055~2145），不往两边空房间跑
-    const isL7 = (typeof getCurrentLevelId === 'function') && (getCurrentLevelId() === 'level7_lab');
+    const curLvlId = (typeof getCurrentLevelId === 'function') ? getCurrentLevelId() : '';
+    const isL7 = (curLvlId === 'level7_lab');
+    const isL8 = (curLvlId === 'level7_test');
     const l7MidSet = isL7 ? new Set(l7MiddleRoomWaypointIndices()) : null;
+    const l8RoomSet = isL8 ? new Set(l8RoomWaypointIndices(e.currentRoom || e.homeRoom || (e.isWhite ? 'west' : 'central'))) : null;
+    const allowedSet = l7MidSet || l8RoomSet;
     
     const currInIce = typeof isEntityInIceLake === 'function' ? isEntityInIceLake(e.x, e.y) : false;
     
@@ -1869,7 +2192,7 @@ function selectNextWaypoint(e) {
     
     for (let i = 0; i < waypoints.length; i++) {
         if (i === e.targetWaypoint) continue;
-        if (l7MidSet && !l7MidSet.has(i)) continue;
+        if (allowedSet && !allowedSet.has(i)) continue;
         const d = Math.hypot(waypoints[i].x - e.x, waypoints[i].y - e.y);
         if (d > 28 && canSee(e.x, e.y, waypoints[i].x, waypoints[i].y)) {
             visibleCandidates.push(i);
@@ -1921,10 +2244,13 @@ function selectNextWaypoint(e) {
         const pool = notLast.length > 0 ? notLast : visibleCandidates;
         e.targetWaypoint = pool[Math.floor(Math.random() * pool.length)];
     } else {
-        let bestIdx = (e.targetWaypoint + 1) % waypoints.length;
+        const fallbackPool = allowedSet ? Array.from(allowedSet) : null;
+        let bestIdx = (fallbackPool && fallbackPool.length > 0) ? fallbackPool[0] : ((e.targetWaypoint + 1) % waypoints.length);
         let bestDist = Infinity;
         for (let i = 0; i < waypoints.length; i++) {
-            if (i === e.targetWaypoint || (i === e.lastWaypoint && waypoints.length > 2)) continue;
+            if (allowedSet && !allowedSet.has(i)) continue;
+            const poolLen = fallbackPool ? fallbackPool.length : waypoints.length;
+            if (i === e.targetWaypoint || (i === e.lastWaypoint && poolLen > 2)) continue;
             const d = Math.hypot(waypoints[i].x - e.x, waypoints[i].y - e.y);
             if (d < bestDist && d > 20) {
                 bestDist = d;
@@ -2825,6 +3151,15 @@ function spawnWave() {
             isJammer: isJammerEnemy,
             isSuited: isSuitedEnemy,
             isSpecial: isSpecialEnemy,
+            isWhite: false,
+            hasGasMask: false,
+            maskStyle: '',
+            homeRoom: (levelId === 'level7_test') ? 'central' : undefined,
+            currentRoom: (levelId === 'level7_test') ? 'central' : undefined,
+            isCorridorPatroller: false,
+            assignedCorridorId: null,
+            corridorRun: null,
+            corridorRoomPatrolLeft: 0,
             shield: (isJammerEnemy || isShieldObserver || isSpecialEnemy) ? 80 : 0,
             maxShield: (isJammerEnemy || isShieldObserver || isSpecialEnemy) ? 80 : 0,
             jammerBlindActive: startWithBlind,
@@ -2838,7 +3173,9 @@ function spawnWave() {
             jammerEvadeBurst: 0,
             alert: false, alertCooldown: 0,
             pendingDamage: 0,
-            targetWaypoint: (levelId === 'level7_lab') ? randomL7MiddleRoomWaypoint() : (waypoints.length > 0 ? Math.floor(Math.random() * waypoints.length) : 0),
+            targetWaypoint: (levelId === 'level7_lab')
+                ? randomL7MiddleRoomWaypoint()
+                : ((levelId === 'level7_test') ? randomL8RoomWaypoint('central') : (waypoints.length > 0 ? Math.floor(Math.random() * waypoints.length) : 0)),
             stuckFrames: 0, 
             spawnGraceTimer: 100,
             confusedTimer: 0, confusedAngle: 0,
@@ -2851,7 +3188,124 @@ function spawnWave() {
         ensureEntityInBounds(newEnemy, 16);
         enemies.push(newEnemy);
     }
-    let logWaveText = `第 ${wave} 波开始，检测到 ${count} 名敌军。`;
+
+    // L8（level7_test）左房间白色变体：每波固定额外刷 2 只（1 白色特种兵 + 1 白色大衣特工），不占中间房间配额，L7 不刷
+    let totalWaveCount = count;
+    if (levelId === 'level7_test') {
+        const centralWaveEnemies = enemies.slice(-count);
+        const westWhiteEnemies = [];
+        const leftRoomSpawnCandidates = [
+            { x: 700, y: 1210 },
+            { x: 860, y: 930 },
+            { x: 820, y: 1330 },
+            { x: 420, y: 1180 },
+            { x: 1060, y: 1650 }
+        ];
+        const whiteSpecs = [
+            { isSpecial: true, isSuited: false, hp: 70, shield: 80, primary: { x: 700, y: 1210 } },
+            { isSpecial: false, isSuited: true, hp: 80, shield: 0, primary: { x: 860, y: 930 } }
+        ];
+        whiteSpecs.forEach((spec, idx) => {
+            const orderedPts = [spec.primary, ...leftRoomSpawnCandidates.filter(pt => pt.x !== spec.primary.x || pt.y !== spec.primary.y)];
+            let chosen = null;
+            for (const pt of orderedPts) {
+                if (Math.hypot(pt.x - player.x, pt.y - player.y) > 280 && !checkEnemyWallCollision(pt.x, pt.y, 20)) {
+                    chosen = pt;
+                    break;
+                }
+            }
+            if (!chosen) {
+                let bestDist = -1;
+                for (const pt of orderedPts) {
+                    if (!checkEnemyWallCollision(pt.x, pt.y, 20)) {
+                        const d = Math.hypot(pt.x - player.x, pt.y - player.y);
+                        if (d > bestDist) {
+                            bestDist = d;
+                            chosen = pt;
+                        }
+                    }
+                }
+            }
+            const sx = chosen ? chosen.x : spec.primary.x;
+            const sy = chosen ? chosen.y : spec.primary.y;
+            const whiteEnemy = {
+                id: count + idx,
+                x: sx,
+                y: sy,
+                angle: 0,
+                hp: spec.hp,
+                maxHp: spec.hp,
+                isObserver: false,
+                isJammer: false,
+                isSuited: spec.isSuited,
+                isSpecial: spec.isSpecial,
+                isWhite: true,
+                hasGasMask: true,
+                maskStyle: 'white',
+                homeRoom: 'west',
+                currentRoom: 'west',
+                isCorridorPatroller: false,
+                assignedCorridorId: null,
+                corridorRun: null,
+                corridorRoomPatrolLeft: 0,
+                shield: spec.shield,
+                maxShield: spec.shield,
+                jammerBlindActive: false,
+                jammerZoneX: sx,
+                jammerZoneY: sy,
+                jammerBlindRadius: 130,
+                jammerBlindDuration: 0,
+                jammerBlindCooldown: 0,
+                jammerEvadeAngle: Math.random() * Math.PI * 2,
+                jammerEvadeTimer: 0,
+                jammerEvadeBurst: 0,
+                alert: false,
+                alertCooldown: 0,
+                pendingDamage: 0,
+                targetWaypoint: randomL8RoomWaypoint('west'),
+                stuckFrames: 0,
+                spawnGraceTimer: 100,
+                confusedTimer: 0,
+                confusedAngle: 0,
+                patrolSpeed: (1.0 + Math.random() * 0.3) + 0.3,
+                walkCycle: 0,
+                hitTimer: 0,
+                scanAngle: Math.random() * 6,
+                shootCooldown: 0,
+                grenadeCooldown: 0,
+                deathAlpha: 1.0
+            };
+            ensureEntityInBounds(whiteEnemy, 16);
+            enemies.push(whiteEnemy);
+            westWhiteEnemies.push(whiteEnemy);
+        });
+        totalWaveCount += whiteSpecs.length;
+
+        // 每波任意指定 1-2 只固定通道巡逻敌（整波不变）；2 只时 1 白（左->中）+ 1 黑（中->左），各管一条通道
+        const corIds = ['buffer_corridor_1', 'buffer_corridor_system_2'];
+        const wantTwo = (centralWaveEnemies.length > 0 && westWhiteEnemies.length > 0) && (Math.random() < 0.5);
+        if (wantTwo) {
+            const wPat = westWhiteEnemies[Math.floor(Math.random() * westWhiteEnemies.length)];
+            const cPat = centralWaveEnemies[Math.floor(Math.random() * centralWaveEnemies.length)];
+            const flipCor = Math.random() < 0.5;
+            wPat.isCorridorPatroller = true;
+            wPat.assignedCorridorId = flipCor ? corIds[1] : corIds[0];
+            wPat.corridorRoomPatrolLeft = 0;
+            cPat.isCorridorPatroller = true;
+            cPat.assignedCorridorId = flipCor ? corIds[0] : corIds[1];
+            cPat.corridorRoomPatrolLeft = 0;
+        } else {
+            const allWavePool = [...centralWaveEnemies, ...westWhiteEnemies];
+            if (allWavePool.length > 0) {
+                const soloPat = allWavePool[Math.floor(Math.random() * allWavePool.length)];
+                soloPat.isCorridorPatroller = true;
+                soloPat.assignedCorridorId = corIds[Math.floor(Math.random() * corIds.length)];
+                soloPat.corridorRoomPatrolLeft = 0;
+            }
+        }
+    }
+
+    let logWaveText = `第 ${wave} 波开始，检测到 ${totalWaveCount} 名敌军。`;
     if (wave >= 5 && levelId !== 'level0_test' && levelId !== 'level7_lab' && levelId !== 'level7_test') {
         logWaveText += " ⚠️ 侦测到干扰者 (Jammer)！";
     }
@@ -3299,11 +3753,20 @@ const LOG_TRANSLATION_MAP = {
     "西装特工已被诱饵陷阱消灭": "Suited agent eliminated by decoy trap",
     "😷 已自动佩戴防毒面具": "😷 Gas mask auto-equipped",
     "已自动摘下防毒面具": "Gas mask auto-removed",
+    "😷 特种兵已自动佩戴防毒面具": "😷 Special operative gas mask auto-equipped",
+    "特种兵已自动摘下防毒面具": "Special operative gas mask auto-removed",
+    "😷 西装特工已自动佩戴防毒面具": "😷 Suited agent gas mask auto-equipped",
+    "西装特工已自动摘下防毒面具": "Suited agent gas mask auto-removed",
+    "😷 白色特种兵已自动佩戴防毒面具": "😷 White special operative gas mask auto-equipped",
+    "白色特种兵已自动摘下防毒面具": "White special operative gas mask auto-removed",
+    "😷 白色大衣特工已自动佩戴防毒面具": "😷 White overcoat agent gas mask auto-equipped",
+    "白色大衣特工已自动摘下防毒面具": "White overcoat agent gas mask auto-removed",
     "镰刀回收拾取: 弹药包 (+30 发)": "Scythe Reclaim picked up: Ammo Pack (+30 rounds)",
     "光照增强 开（L）": "Lighting Enhancement ON (L)",
     "光照增强 关（L）": "Lighting Enhancement OFF (L)",
     "光照增强已开启（按 L 开关）": "Lighting Enhancement enabled (press L to toggle)",
-    "⚠️ 处于特种兵干扰区内，盲区发生器被强力干扰无法启动！": "⚠️ Inside special operative's Interference Zone! Blind Zone Generator jammed and cannot activate!"
+    "⚠️ 处于特种兵干扰区内，盲区发生器被强力干扰无法启动！": "⚠️ Inside special operative's Interference Zone! Blind Zone Generator jammed and cannot activate!",
+    "⚠️ 敌方正在通过消毒通道，已将你移出通道外": "⚠️ Decon corridor occupied by hostile — relocated you outside"
 };
 
 function translateLogMessage(msg) {
@@ -5000,22 +5463,12 @@ function update() {
         });
 
         // Level 7/8 专属：更衣消毒缓冲区喷雾时序、防毒面具更衣区自动穿脱与机械转轮气密防爆门联动系统（按通道参数化状态机）
-        // (严格仅在 level7_lab / level7_test 执行，隔离其他关卡；无全局状态，每条通道独立实例化与推导几何)
+        // (严格仅在 level7_lab / level7_test 执行，隔离其他关卡；通道状态机与气密门仅认玩家)
         if (currentLevelId === 'level7_lab' || currentLevelId === 'level7_test') {
             const corridors = props.filter(p => p && p.type === 'buffer_corridor_system');
-            const pointInPoly2D = (px, py, poly) => {
-                let inside = false;
-                for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-                    const xi = poly[i].x, yi = poly[i].y;
-                    const xj = poly[j].x, yj = poly[j].y;
-                    const intersect = ((yi > py) !== (yj > py)) &&
-                        (px < (xj - xi) * (py - yi) / ((yj - yi) || 1e-9) + xi);
-                    if (intersect) inside = !inside;
-                }
-                return inside;
-            };
+            const pointInPoly2D = l8PointInPoly2D;
             let inAnyCorridorFloor = false;
-            corridors.forEach(corridor => {
+            corridors.forEach((corridor) => {
                 // 2026-11-29：门引用找到后缓存到通道上（道具静态，每帧 5×2 次 find → 首次一次；找不到的不缓存，下帧重试）
                 if (!corridor._door1) corridor._door1 = corridor.door1Id ? props.find(p => p.id === corridor.door1Id) : props.find(p => p.id === 'airtight_door_1');
                 if (!corridor._door2) corridor._door2 = corridor.door2Id ? props.find(p => p.id === corridor.door2Id) : props.find(p => p.id === 'airtight_door_2');
@@ -5040,11 +5493,20 @@ function update() {
                     };
                 };
 
-                const pProj = projectOntoCorridor(player.x, player.y);
-                const s = pProj.s;
-                const w = pProj.w;
+                const isPointInCorridorFloor = (ps, pw) => {
+                    const lx = ps - halfL;
+                    const ly = pw;
+                    return (Array.isArray(corridor.floorClipLocal) && corridor.floorClipLocal.length >= 3)
+                        ? pointInPoly2D(lx, ly, corridor.floorClipLocal)
+                        : (ps >= 0 && ps <= len && Math.abs(pw) <= halfW);
+                };
+
                 const sDoor1 = projectOntoCorridor(door1.cx, door1.cy).s;
                 const sDoor2 = projectOntoCorridor(door2.cx, door2.cy).s;
+                const playerProj = projectOntoCorridor(player.x, player.y);
+                const playerInFloor = isPointInCorridorFloor(playerProj.s, playerProj.w);
+                if (playerInFloor) inAnyCorridorFloor = true;
+                const playerInTube = isPointInL8CorridorTube(corridor, player.x, player.y);
 
                 const duration = corridor.sprayDuration || 180;
                 const triggerDist = corridor.sprayTriggerDist || 52;
@@ -5060,6 +5522,107 @@ function update() {
                 if (corridor.playerWasInDressing === undefined) corridor.playerWasInDressing = false;
                 if (door1.openProgress === undefined) door1.openProgress = 0;
                 if (door2.openProgress === undefined) door2.openProgress = 0;
+
+                const resetCorridorPass = (approachSide) => {
+                    corridor.stage = 'idle';
+                    corridor.direction = null;
+                    corridor.airProgress = 0;
+                    corridor.liquidProgress = 0;
+                    corridor.airSpraying = false;
+                    corridor.liquidSpraying = false;
+                    corridor.airStatus = 'waiting';
+                    corridor.liquidStatus = 'waiting';
+                    corridor.sprayState = 'idle';
+                    corridor.sprayTimer = 0;
+                    if (approachSide !== undefined) corridor.lastApproachSide = approachSide;
+                };
+
+                const enterMargin = 25;
+                const exitMargin = 26;
+                const playerPinchedByDoor = (radius) => {
+                    const hitD1 = !door1.noCollision && Array.isArray(door1.points) && pointCirclePolygonCollision(player.x, player.y, radius, door1.points);
+                    const hitD2 = !door2.noCollision && Array.isArray(door2.points) && pointCirclePolygonCollision(player.x, player.y, radius, door2.points);
+                    return hitD1 || hitD2;
+                };
+                const teleportPlayerOutsideCorridor = (preferSide) => {
+                    const gTele = getL8CorridorGeom(corridor);
+                    if (!gTele) return;
+                    const basePt = (preferSide === 'west') ? (gTele.westSafePt || gTele.westWaitPt) : (gTele.midSafePt || gTele.midWaitPt);
+                    let dest = basePt;
+                    if (typeof checkObstacleCollision === 'function' && checkObstacleCollision(basePt.x, basePt.y, 17)) {
+                        let found = false;
+                        for (let r = 10; r <= 70 && !found; r += 10) {
+                            for (let k = 0; k < 8; k++) {
+                                const ang = (k * Math.PI) / 4;
+                                const tx = basePt.x + Math.cos(ang) * r;
+                                const ty = basePt.y + Math.sin(ang) * r;
+                                if (!checkObstacleCollision(tx, ty, 17)) {
+                                    dest = { x: tx, y: ty };
+                                    found = true;
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                    player.x = dest.x;
+                    player.y = dest.y;
+                    if (typeof player.vx === 'number') player.vx = 0;
+                    if (typeof player.vy === 'number') player.vy = 0;
+                    if (preferSide !== 'west' && player.modelVariant === 'gasmask' && !pointInPoly2D(player.x, player.y, L8_WEST_ROOM_POLY)) {
+                        setPlayerModelVariant('default');
+                    }
+                    if (typeof addLog === 'function') addLog('⚠️ 敌方正在通过消毒通道，已将你移出通道外');
+                };
+
+                // 查找正在使用本通道的巡逻敌（L7 无此字段，始终走 player）
+                let activeEnemyAgent = null;
+                if (currentLevelId === 'level7_test' && typeof enemies !== 'undefined' && Array.isArray(enemies)) {
+                    for (let ei = 0; ei < enemies.length; ei++) {
+                        const en = enemies[ei];
+                        if (!en || en.hp <= 0 || !en.corridorRun) continue;
+                        if (en.corridorRun.corridorId === corridor.id && (en.corridorRun.enteredTube || en.corridorRun.stepIndex >= 1)) {
+                            activeEnemyAgent = en;
+                            break;
+                        }
+                    }
+                    // 若前一帧绑定了敌人通道通过但该敌已阵亡或中途终止，立即重置通道避免锁死
+                    if (!activeEnemyAgent && corridor._activeEnemyId !== null && corridor._activeEnemyId !== undefined) {
+                        const pInDecon = (Math.abs(playerProj.w) <= halfW + 8) && (playerProj.s >= sDoor1 + enterMargin) && (playerProj.s <= sDoor2 - enterMargin);
+                        if (corridor.stage !== 'idle' && !pInDecon) {
+                            resetCorridorPass();
+                        }
+                    }
+                    if (activeEnemyAgent) {
+                        corridor._activeEnemyId = activeEnemyAgent.id;
+                        // 玩家在敌人进入/占用通道时尾随进入或被气密门卡住：不改通道本身逻辑，直接将玩家瞬移回通道外
+                        if (playerInFloor || playerInTube || playerPinchedByDoor(15)) {
+                            const dirOut = (activeEnemyAgent.corridorRun.dir === 'outbound');
+                            const outSide = dirOut
+                                ? (playerProj.s <= sDoor2 - 12 ? 'central' : 'west')
+                                : (playerProj.s >= sDoor1 + 12 ? 'west' : 'central');
+                            teleportPlayerOutsideCorridor(outSide);
+                        }
+                    } else {
+                        corridor._activeEnemyId = null;
+                        // 兜底：门关闭瞬间若玩家仍被门体夹住，立即移出通道外
+                        if (playerPinchedByDoor(12)) {
+                            const outSide = (playerProj.s < (sDoor1 + sDoor2) * 0.5) ? 'central' : 'west';
+                            teleportPlayerOutsideCorridor(outSide);
+                        }
+                    }
+                }
+
+                const passAgent = activeEnemyAgent || player;
+                if (corridor._lastPassAgent !== passAgent) {
+                    corridor._lastPassAgent = passAgent;
+                    const initP = projectOntoCorridor(passAgent.x, passAgent.y);
+                    const initSplit = ((typeof corridor.deconSplitS === 'number') ? (corridor.deconSplitS - halfL) : 0) + halfL;
+                    corridor.playerWasInDressing = isPointInCorridorFloor(initP.s, initP.w) && (initP.s < Math.min(sDoor1, initSplit) - 2);
+                }
+
+                const pProj = projectOntoCorridor(passAgent.x, passAgent.y);
+                const s = pProj.s;
+                const w = pProj.w;
 
                 // 从通道绑定的喷头组对象动态计算两喷头组中心点
                 const getGroupCenter = (list) => {
@@ -5081,64 +5644,53 @@ function update() {
                         ? corridor.liquidNozzleProps
                         : props.filter(p => p.type === 'buffer_decon_liquid_n' || p.type === 'buffer_decon_liquid_s')
                 );
-                const distAir = airCenter ? Math.hypot(player.x - airCenter.x, player.y - airCenter.y) : 9999;
-                const distLiq = liqCenter ? Math.hypot(player.x - liqCenter.x, player.y - liqCenter.y) : 9999;
 
-                const resetCorridorPass = (approachSide) => {
-                    corridor.stage = 'idle';
-                    corridor.direction = null;
-                    corridor.airProgress = 0;
-                    corridor.liquidProgress = 0;
-                    corridor.airSpraying = false;
-                    corridor.liquidSpraying = false;
-                    corridor.airStatus = 'waiting';
-                    corridor.liquidStatus = 'waiting';
-                    corridor.sprayState = 'idle';
-                    corridor.sprayTimer = 0;
-                    if (approachSide !== undefined) corridor.lastApproachSide = approachSide;
-                };
-
-                const inCorridorTube = (Math.abs(w) <= halfW + 8);
-                // 玩家完全离开门体碰撞厚度的阈值 (门半厚 7 + 玩家移动碰撞半径 18 = 25px，防止关门夹人卡死)
-                const enterMargin = 25;
-                const exitMargin = 26;
-                const inDeconInterior = inCorridorTube && (s >= sDoor1 + enterMargin) && (s <= sDoor2 - enterMargin);
-                const distFromCorridor = Math.hypot(player.x - corridor.cx, player.y - corridor.cy);
-
-                // 0. 更衣区自动佩戴 / 摘下防毒面具（沿用通道更衣区分界与来向，进出各只记一笔日志）
-                const xLocal = s - halfL;
-                const yLocal = w;
+                // 玩家完全离开门体碰撞厚度的阈值 (门半厚 7 + 移动碰撞半径 18 = 25px，防止关门夹人卡死)
                 const splitX = (typeof corridor.deconSplitS === 'number') ? (corridor.deconSplitS - halfL) : 0;
                 const splitS = splitX + halfL;
-                const inCorridorFloor = (Array.isArray(corridor.floorClipLocal) && corridor.floorClipLocal.length >= 3)
-                    ? pointInPoly2D(xLocal, yLocal, corridor.floorClipLocal)
-                    : (s >= 0 && s <= len && Math.abs(w) <= halfW);
-                if (inCorridorFloor) inAnyCorridorFloor = true;
+
+                const inCorridorTube = (Math.abs(w) <= halfW + 8);
+                const inDeconInterior = inCorridorTube && (s >= sDoor1 + enterMargin) && (s <= sDoor2 - enterMargin);
+                const distFromCorridor = Math.hypot(passAgent.x - corridor.cx, passAgent.y - corridor.cy);
+
+                // 0. 更衣区自动佩戴 / 摘下防毒面具
+                const inCorridorFloor = isPointInCorridorFloor(s, w);
                 const inDressingZone = inCorridorFloor && (s < Math.min(sDoor1, splitS) - 2);
 
                 if (inDressingZone && !corridor.playerWasInDressing) {
+                    const agentHasMask = (passAgent === player) ? (player.modelVariant === 'gasmask') : Boolean(passAgent.hasGasMask);
                     const fromWestSide =
                         (corridor.stage === 'done' && corridor.direction === 'inbound') ||
                         ((corridor.stage === 'phase1' || corridor.stage === 'phase2') && corridor.direction === 'inbound') ||
-                        (corridor.stage === 'idle' && corridor.lastApproachSide === 'outer' && player.modelVariant === 'gasmask');
+                        (corridor.stage === 'idle' && corridor.lastApproachSide === 'outer' && agentHasMask);
                     const fromCentralSide =
-                        (corridor.stage === 'idle' && (corridor.lastApproachSide === 'inner' || corridor.lastApproachSide === null || player.modelVariant !== 'gasmask'));
+                        (corridor.stage === 'idle' && (corridor.lastApproachSide === 'inner' || corridor.lastApproachSide === null || !agentHasMask));
 
-                    if (fromWestSide) {
-                        if (player.modelVariant !== 'default') {
-                            setPlayerModelVariant('default');
-                            if (typeof addLog === 'function') addLog('已自动摘下防毒面具');
+                    if (passAgent === player) {
+                        if (fromWestSide) {
+                            if (player.modelVariant !== 'default') {
+                                setPlayerModelVariant('default');
+                                if (typeof addLog === 'function') addLog('已自动摘下防毒面具');
+                            }
+                        } else if (fromCentralSide) {
+                            if (player.modelVariant !== 'gasmask') {
+                                setPlayerModelVariant('gasmask');
+                                if (typeof addLog === 'function') addLog('😷 已自动佩戴防毒面具');
+                            }
                         }
-                    } else if (fromCentralSide) {
-                        if (player.modelVariant !== 'gasmask') {
-                            setPlayerModelVariant('gasmask');
-                            if (typeof addLog === 'function') addLog('😷 已自动佩戴防毒面具');
+                    } else if (!passAgent.isWhite) {
+                        if (fromWestSide) {
+                            passAgent.hasGasMask = false;
+                            passAgent.maskStyle = '';
+                        } else if (fromCentralSide) {
+                            passAgent.hasGasMask = true;
+                            passAgent.maskStyle = '';
                         }
                     }
                 }
                 corridor.playerWasInDressing = inDressingZone;
 
-                // 1. 待机阶段：记录玩家处于内侧还是外侧（外门从外面靠近即自动解锁开启，无需“出去过一次”）
+                // 1. 待机阶段：记录内/外侧来向
                 if (corridor.stage === 'idle') {
                     corridor.airSpraying = false;
                     corridor.liquidSpraying = false;
@@ -5163,7 +5715,7 @@ function update() {
                         door2.isLocked = true;
                     }
 
-                    // 完整越过入口门进入消毒区：判定方向并锁定身后门（中途不反悔）
+                    // 玩家完整越过入口门进入消毒区：判定方向并锁定身后门（中途不反悔）
                     if (inDeconInterior) {
                         if (corridor.lastApproachSide === 'outer') {
                             corridor.direction = 'inbound'; // 从外门进（回来）：液 -> 气
@@ -5180,13 +5732,16 @@ function update() {
                     }
                 }
 
-                // 2. 消毒区工作阶段机（接近喷头组中心触发累积，离开暂停保留进度，双向顺序严格执行）
+                // 2. 消毒区工作阶段机（仅认玩家靠近喷头组中心触发累积，离开暂停保留进度，双向顺序严格执行）
                 if (corridor.stage === 'phase1' || corridor.stage === 'phase2') {
                     // 双向期间两扇门都锁定（身后门锁定且出口门未喷完不开）
                     door1.isLocked = true;
                     door2.isLocked = true;
 
-                    // 防瞬移出通道后的死锁兜底：若玩家已完全离开通道区域，自动重置待机
+                    const distAir = airCenter ? Math.hypot(passAgent.x - airCenter.x, passAgent.y - airCenter.y) : 9999;
+                    const distLiq = liqCenter ? Math.hypot(passAgent.x - liqCenter.x, passAgent.y - liqCenter.y) : 9999;
+
+                    // 防瞬移离开通道后的死锁兜底：若玩家已完全离开通道区域，自动重置待机
                     if (s < sDoor1 - exitMargin || s > sDoor2 + exitMargin || distFromCorridor > halfL + 120) {
                         resetCorridorPass(s > sDoor2 ? 'outer' : 'inner');
                     } else {
@@ -5249,7 +5804,7 @@ function update() {
                     }
                 }
 
-                // 3. 两种都喷完：解锁前方出口门（靠近才自动开），身后门保持锁定；完整走出一侧门后重置下一趟
+                // 3. 两种都喷完：解锁前方出口门（靠近才自动开），身后门保持锁定；玩家完整走出一侧门后重置下一趟
                 if (corridor.stage === 'done') {
                     corridor.airSpraying = false;
                     corridor.liquidSpraying = false;
@@ -5276,24 +5831,19 @@ function update() {
                     }
                 }
 
-                // 4. 气密防爆门开合更新 (内门 95px、外门 120px；未锁定且玩家靠近才开启；开门过半取消碰撞)
+                // 4. 气密防爆门开合更新（door1 95px、door2 120px，未锁定时跟随当前 passAgent 靠近开启，否则关闭）
                 const updateAirtightDoor = (door, proxDist) => {
-                    if (door.isLocked) {
+                    const distAgent = Math.hypot(passAgent.x - door.cx, passAgent.y - door.cy);
+                    if (!door.isLocked && distAgent < proxDist) {
+                        door.openProgress = Math.min(1.0, door.openProgress + 0.08 * ff);
+                        door.wheelAngle = (door.wheelAngle || 0) + 0.25 * ff;
+                    } else {
                         if (door.openProgress > 0) {
                             door.openProgress = Math.max(0, door.openProgress - 0.05 * ff);
                             door.wheelAngle = (door.wheelAngle || 0) + 0.25 * ff;
                         }
-                    } else {
-                        const distDoor = Math.hypot(player.x - door.cx, player.y - door.cy);
-                        if (distDoor < proxDist) {
-                            door.openProgress = Math.min(1.0, door.openProgress + 0.08 * ff);
-                            door.wheelAngle = (door.wheelAngle || 0) + 0.25 * ff;
-                        } else if (door.openProgress > 0) {
-                            door.openProgress = Math.max(0, door.openProgress - 0.05 * ff);
-                            door.wheelAngle = (door.wheelAngle || 0) + 0.25 * ff;
-                        }
                     }
-                    door.noCollision = (door.openProgress > 0.4);
+                    door.noCollision = door.openProgress > 0.4;
                 };
 
                 updateAirtightDoor(door1, 95);
@@ -5302,16 +5852,7 @@ function update() {
 
             // 兜底：只要离开左侧房间且不在任一缓冲通道内（如进更衣区后马上折返中室，或瞬移离开左侧房间），自动解除佩戴状态
             if (!inAnyCorridorFloor && player.modelVariant === 'gasmask') {
-                const westRoomPoly = [
-                    { x: 150, y: 1200 },
-                    { x: 1055, y: 490 },
-                    { x: 1110, y: 860 },
-                    { x: 1132, y: 980 },
-                    { x: 1271, y: 1775 },
-                    { x: 1292, y: 1895 },
-                    { x: 1304, y: 1960 }
-                ];
-                if (!pointInPoly2D(player.x, player.y, westRoomPoly)) {
+                if (!pointInPoly2D(player.x, player.y, L8_WEST_ROOM_POLY)) {
                     setPlayerModelVariant('default');
                     if (typeof addLog === 'function') addLog('已自动摘下防毒面具');
                 }
@@ -6250,6 +6791,9 @@ function update() {
     // getPlayerEffectiveFOV 不提：循环内会关 jammerBlindActive，提了会让后算的敌人用旧视野）
     const __updLevelId = (typeof getCurrentLevelId === 'function') ? getCurrentLevelId() : '';
     const __updAlarmBannerEl = document.getElementById('alarm-banner');
+    const l8PlayerCorridor = (__updLevelId === 'level7_test') ? getPlayerL8Corridor() : null;
+    const l8PlayerInCorridor = !!l8PlayerCorridor;
+    const l8PlayerSide = (__updLevelId === 'level7_test' && !l8PlayerInCorridor) ? getL8RoomSide(player.x, player.y) : null;
     const activeEnemiesUpdate = Array.isArray(enemies) ? enemies : [];
     activeEnemiesUpdate.forEach(e => {
         if (!e || typeof e !== 'object' || typeof e.hp !== 'number') return;
@@ -6471,6 +7015,18 @@ function update() {
         const isTrainLvl = (typeof currentLevelId !== 'undefined' && currentLevelId === 'level6_train');
         const isGlobalAlarmActive = __updAlarmBannerEl && __updAlarmBannerEl.style.display !== 'none';
 
+        let l8InCorridorObj = null;
+        let l8InActiveTubeRun = false;
+        let l8EnemyRoom = null;
+        if (__updLevelId === 'level7_test') {
+            l8InCorridorObj = getL8CorridorAtPoint(e.x, e.y);
+            if (e.corridorRun && e.corridorRun.stepIndex >= 1 && l8InCorridorObj && l8InCorridorObj.id === e.corridorRun.corridorId) {
+                e.corridorRun.enteredTube = true;
+            }
+            l8InActiveTubeRun = !!(e.corridorRun && e.corridorRun.enteredTube);
+            l8EnemyRoom = e.currentRoom || e.homeRoom || (e.isWhite ? 'west' : 'central');
+        }
+
         // 敌人未戒备时，只有当玩家【进入视锥扇形】且【未隐藏】且【无障碍物阻挡】时，才会触发警报！
         const canDetectPlayer = inEnemyFOV;
         if (e.spawnGraceTimer <= 0 && canDetectPlayer && !playerIsHidden && checkVisible()) {
@@ -6507,9 +7063,36 @@ function update() {
             }
         }
 
+        // L8 通道与跨室隔离：玩家在任一通道管内时，敌人绝不追击；已在通道内的巡逻敌走完全程不掉头；其他敌人留在本房间巡逻
+        if (__updLevelId === 'level7_test') {
+            if (l8InActiveTubeRun) {
+                e.alert = false;
+                e.alertCooldown = 0;
+                e.isHoldingDistance = false;
+            } else if (l8PlayerInCorridor) {
+                e.alert = false;
+                e.alertCooldown = 0;
+                e.isHoldingDistance = false;
+                if (e.corridorRun && !e.corridorRun.enteredTube) {
+                    e.corridorRun = null;
+                    e.corridorRoomPatrolLeft = Math.max(1, e.corridorRoomPatrolLeft || 0);
+                }
+                const wp = (typeof waypoints !== 'undefined' && waypoints && e.targetWaypoint !== undefined) ? waypoints[e.targetWaypoint] : null;
+                const roomSet = new Set(l8RoomWaypointIndices(l8EnemyRoom));
+                if (!wp || !roomSet.has(e.targetWaypoint) || isPointNearAnyL8CorridorMouth(wp.x, wp.y, 100)) {
+                    selectNextWaypoint(e);
+                    e.waypointPauseTimer = 0;
+                }
+            } else if (l8PlayerSide && l8EnemyRoom !== l8PlayerSide) {
+                e.alert = false;
+                e.alertCooldown = 0;
+                e.isHoldingDistance = false;
+            }
+        }
+
         let attractedToTrap = null;
         // V9：诱饵陷阱吸引观察者 + 特种兵（之前只吸引观察者；L7/L8 没有观察者，雷形同虚设）
-        if ((e.isObserver || e.isSpecial) && traps.length > 0 && !(e.alert && !playerIsHidden && e.spawnGraceTimer <= 0)) {
+        if (!l8InActiveTubeRun && (e.isObserver || e.isSpecial) && traps.length > 0 && !(e.alert && !playerIsHidden && e.spawnGraceTimer <= 0)) {
             let closestDist = Infinity;
             traps.forEach(t => {
                 const d = Math.hypot(t.x - e.x, t.y - e.y);
@@ -6682,6 +7265,11 @@ function update() {
                 steerTargetY = navTarget.y;
             }
 
+            if (__updLevelId === 'level7_test' && e.corridorRun && !e.corridorRun.enteredTube) {
+                e.corridorRun = null;
+                e.corridorRoomPatrolLeft = Math.max(1, e.corridorRoomPatrolLeft || 0);
+            }
+
             // Train-specific corridor navigation & speedup to bridge carriages
             if (isTrainLvl) {
                 const isFar = Math.abs(pdx) > 150;
@@ -6732,7 +7320,6 @@ function update() {
                     e.stuckFrames = 0;
                 } else {
                     e.stuckFrames = (e.stuckFrames || 0) + 1;
-                    // 严禁抽搐打摆与慌张摆头！面向玩家或目标方向，保持冷静专注姿态
                     if (typeof player !== 'undefined' && player) {
                         const toPlayerAngle = Math.atan2(player.y - e.y, player.x - e.x);
                         e.angle = turnAngleTowards(e.angle, toPlayerAngle, 0.14);
@@ -6850,7 +7437,7 @@ function update() {
                     }
                 }
             }
-        } else if ((e.isJammer || e.isSpecial) && e.jammerBlindActive) {
+        } else if (!l8InActiveTubeRun && (e.isJammer || e.isSpecial) && e.jammerBlindActive) {
             // 干扰者未被警觉但盲区激活时，同样严格留在自身盲区圈内机动游弋（V7：特种兵亦然）
             const zx = (typeof e.jammerZoneX === 'number') ? e.jammerZoneX : e.x;
             const zy = (typeof e.jammerZoneY === 'number') ? e.jammerZoneY : e.y;
@@ -6882,52 +7469,225 @@ function update() {
             if (e.targetWaypoint === undefined || e.targetWaypoint >= waypoints.length) {
                 e.targetWaypoint = 0;
             }
-            const target = waypoints[e.targetWaypoint];
-            const tdx = target.x - e.x, tdy = target.y - e.y;
-            const distToTarget = Math.hypot(tdx, tdy);
+            let handledL8Corridor = false;
 
-            if (e.waypointPauseTimer && e.waypointPauseTimer > 0) {
-                e.waypointPauseTimer--;
-                e.scanAngle = (e.scanAngle || 0) + 0.03;
-                e.angle += Math.sin(e.scanAngle) * 0.015;
-            } else if (distToTarget < 24) {
-                selectNextWaypoint(e);
-            } else {
-                let speed = e.patrolSpeed || 1.2;
-                if (((e.isObserver || e.isJammer) && playerInBlind) || (e.isObserver && inJammerZone) || inBlindZone(e.x, e.y) || (!e.isJammer && inJammerZone)) {
-                    speed = 0.35;
+            // L8 固定巡逻敌通道巡逻（纯航点直线，不读 stage、不等喷淋、不戴摘面具、不碰气密门状态机）
+            if (__updLevelId === 'level7_test') {
+                // 兜底：若非通道巡逻敌在玩家进通道瞬间恰好擦进管口边缘，立即退回本房间
+                if (!e.corridorRun && l8InCorridorObj) {
+                    const gExit = getL8CorridorGeom(l8InCorridorObj);
+                    if (gExit) {
+                        const backRoom = e.currentRoom || e.homeRoom || (e.isWhite ? 'west' : 'central');
+                        const exitPt = (backRoom === 'west') ? gExit.westWaitPt : gExit.midWaitPt;
+                        const speed = e.patrolSpeed || 1.2;
+                        const moveAngle = Math.atan2(exitPt.y - e.y, exitPt.x - e.x);
+                        const oldX = e.x, oldY = e.y;
+                        tryMoveEnemy(e, Math.cos(moveAngle) * speed, Math.sin(moveAngle) * speed, 16);
+                        if (Math.hypot(e.x - oldX, e.y - oldY) > 0.15) {
+                            e.angle = turnAngleTowards(e.angle, Math.atan2(e.y - oldY, e.x - oldX), 0.12);
+                            e.walkCycle += 0.1;
+                        }
+                        handledL8Corridor = true;
+                    }
                 }
-                if (enemyInPool) speed *= 0.5;
 
-                let steerTarget = target;
-                if (!isDirectPathWalkableForEnemy(e.x, e.y, target.x, target.y, 12)) {
-                    const nextWp = findNextGridWaypoint(e, target.x, target.y);
-                    if (nextWp) steerTarget = nextWp;
+                // 若已是通道巡逻敌、在本房间已巡逻够航点且满足空档规则，发起过通道巡逻
+                if (!handledL8Corridor && e.isCorridorPatroller && !e.corridorRun && (e.corridorRoomPatrolLeft || 0) <= 0 && e.assignedCorridorId && typeof props !== 'undefined' && Array.isArray(props)) {
+                    const corObj = props.find(p => p && p.id === e.assignedCorridorId);
+                    const dir = (l8EnemyRoom === 'west') ? 'inbound' : 'outbound';
+                    if (corObj && canStartL8CorridorRun(e, corObj, dir)) {
+                        const pts = buildL8CorridorWaypoints(corObj, dir);
+                        if (pts.length >= 2) {
+                            e.corridorRun = {
+                                corridorId: corObj.id,
+                                dir,
+                                pts,
+                                stepIndex: 0,
+                                enteredTube: false
+                            };
+                            e.waypointPauseTimer = 0;
+                            e.stuckFrames = 0;
+                        }
+                    }
                 }
 
-                const moveAngle = getObstacleSteeredHeading(e, steerTarget.x, steerTarget.y, speed, 16);
-                const mx = Math.cos(moveAngle) * speed;
-                const my = Math.sin(moveAngle) * speed;
-                const oldX = e.x, oldY = e.y;
+                // 执行过通道航点链（正常开门、进更衣区、停喷头下完成两段冲淋、等出口门开后离开）
+                if (!handledL8Corridor && e.corridorRun) {
+                    const run = e.corridorRun;
+                    const corObj = (typeof props !== 'undefined' && Array.isArray(props)) ? props.find(p => p && p.id === run.corridorId) : null;
+                    const gRun = corObj ? getL8CorridorGeom(corObj) : null;
+                    if (!corObj || !gRun || !run.pts || run.pts.length === 0) {
+                        e.corridorRun = null;
+                    } else {
+                        if (!run.enteredTube && run.stepIndex >= 1 && (isPointInL8CorridorTube(corObj, e.x, e.y) || gRun.inFloor(e.x, e.y))) {
+                            run.enteredTube = true;
+                        }
+                        // 未进管前若玩家进通道 / 靠近通道口 < 150px / 管内已有其他敌人 / 通道正忙，立刻取消过通道，回房巡逻不堵口
+                        if (!run.enteredTube && run.stepIndex === 0 && !canStartL8CorridorRun(e, corObj, run.dir)) {
+                            e.corridorRun = null;
+                            e.corridorRoomPatrolLeft = Math.max(1, e.corridorRoomPatrolLeft || 0);
+                            e.waypointPauseTimer = 0;
+                            selectNextWaypoint(e);
+                        } else {
+                            let waitingAtSprayOrReset = false;
+                            while (e.corridorRun && run.stepIndex < run.pts.length) {
+                                const curPt = run.pts[run.stepIndex];
+                                const dPt = Math.hypot(curPt.x - e.x, curPt.y - e.y);
+                                const arrRadius = (run.stepIndex === 0) ? 20 : 16;
+                                if (dPt > arrRadius) break;
+                                if (run.stepIndex === 0 && !canStartL8CorridorRun(e, corObj, run.dir)) {
+                                    e.corridorRun = null;
+                                    e.corridorRoomPatrolLeft = Math.max(1, e.corridorRoomPatrolLeft || 0);
+                                    e.waypointPauseTimer = 0;
+                                    selectNextWaypoint(e);
+                                    break;
+                                }
+                                if (curPt.role === 'air') {
+                                    const airDone = (corObj.airStatus === 'done' || corObj.stage === 'done' || (run.dir === 'outbound' && corObj.stage === 'phase2'));
+                                    if (!airDone) {
+                                        waitingAtSprayOrReset = true;
+                                        break;
+                                    }
+                                } else if (curPt.role === 'liq') {
+                                    const liqDone = (corObj.liquidStatus === 'done' || corObj.stage === 'done' || (run.dir === 'inbound' && corObj.stage === 'phase2'));
+                                    if (!liqDone) {
+                                        waitingAtSprayOrReset = true;
+                                        break;
+                                    }
+                                } else if (curPt.role === 'waitOut') {
+                                    if (corObj.stage && corObj.stage !== 'idle') {
+                                        waitingAtSprayOrReset = true;
+                                        break;
+                                    }
+                                }
+                                run.stepIndex++;
+                            }
 
-                let moved = tryMoveEnemy(e, mx, my, 16);
-                const movedDist = Math.hypot(e.x - oldX, e.y - oldY);
+                            if (e.corridorRun && run.stepIndex >= run.pts.length) {
+                                e.currentRoom = (run.dir === 'outbound') ? 'west' : 'central';
+                                e.corridorRun = null;
+                                e.corridorRoomPatrolLeft = 2 + Math.floor(Math.random() * 2);
+                                e.stuckFrames = 0;
+                                e.waypointPauseTimer = 15;
+                                selectNextWaypoint(e);
+                            } else if (e.corridorRun) {
+                                handledL8Corridor = true;
+                                const targetPt = run.pts[run.stepIndex];
+                                if (waitingAtSprayOrReset) {
+                                    e.stuckFrames = 0;
+                                    const nextPt = run.pts[Math.min(run.stepIndex + 1, run.pts.length - 1)] || targetPt;
+                                    const lookAng = Math.atan2(nextPt.y - e.y, nextPt.x - e.x);
+                                    e.angle = turnAngleTowards(e.angle, lookAng, 0.12);
+                                } else {
+                                    const eS = gRun.project(e.x, e.y).s;
+                                    const crossingHeavyOutbound = (run.dir === 'outbound' && run.stepIndex === 1 && gRun.hasSideDoorway);
+                                    const crossingHeavyInbound = (run.dir === 'inbound' && run.stepIndex === run.pts.length - 1 && gRun.hasSideDoorway);
+                                    const waitForHeavyDoor = !!(gRun.heavyDoor && !gRun.heavyDoor.noCollision && (crossingHeavyOutbound || crossingHeavyInbound) && Math.hypot(gRun.heavyDoor.cx - e.x, gRun.heavyDoor.cy - e.y) < 75);
+                                    const waitForDoor1 = !!(gRun.door1 && !gRun.door1.noCollision && Math.hypot(gRun.door1.cx - e.x, gRun.door1.cy - e.y) < 62 && (
+                                        (run.dir === 'outbound' && eS < gRun.sDoor1 + 4 && (targetPt.role === 'door1' || targetPt.role === 'air')) ||
+                                        (run.dir === 'inbound' && eS > gRun.sDoor1 - 4 && (targetPt.role === 'door1' || targetPt.role === 'dress' || targetPt.role === 'waitOut'))
+                                    ));
+                                    const waitForDoor2 = !!(gRun.door2 && !gRun.door2.noCollision && Math.hypot(gRun.door2.cx - e.x, gRun.door2.cy - e.y) < 62 && (
+                                        (run.dir === 'inbound' && eS > gRun.sDoor2 - 4 && (targetPt.role === 'door2' || targetPt.role === 'liq')) ||
+                                        (run.dir === 'outbound' && eS < gRun.sDoor2 + 4 && (targetPt.role === 'door2' || targetPt.role === 'waitOut'))
+                                    ));
 
-                if (movedDist > 0.15) {
-                    const actualMoveAngle = Math.atan2(e.y - oldY, e.x - oldX);
-                    e.scanAngle = (e.scanAngle || 0) + 0.02;
-                    const targetFacing = actualMoveAngle + Math.sin(e.scanAngle) * 0.14;
-                    e.angle = turnAngleTowards(e.angle, targetFacing, 0.12);
-                    e.walkCycle += 0.1;
-                    e.stuckFrames = 0;
+                                    if (waitForHeavyDoor || waitForDoor1 || waitForDoor2) {
+                                        e.stuckFrames = 0;
+                                        const lookAng = Math.atan2(targetPt.y - e.y, targetPt.x - e.x);
+                                        e.angle = turnAngleTowards(e.angle, lookAng, 0.14);
+                                    } else {
+                                        let speed = e.patrolSpeed || 1.2;
+                                        if (inBlindZone(e.x, e.y) || (!e.isJammer && inJammerZone)) speed = 0.35;
+                                        if (enemyInPool) speed *= 0.5;
+
+                                        let steerPt = targetPt;
+                                        if (run.stepIndex === 0 && !isDirectPathWalkableForEnemy(e.x, e.y, targetPt.x, targetPt.y, 12)) {
+                                            const nextWp = findNextGridWaypoint(e, targetPt.x, targetPt.y);
+                                            if (nextWp) steerPt = nextWp;
+                                        }
+                                        const moveAngle = (run.stepIndex >= 1)
+                                            ? Math.atan2(steerPt.y - e.y, steerPt.x - e.x)
+                                            : getObstacleSteeredHeading(e, steerPt.x, steerPt.y, speed, 16);
+                                        const mx = Math.cos(moveAngle) * speed;
+                                        const my = Math.sin(moveAngle) * speed;
+                                        const oldX = e.x, oldY = e.y;
+                                        tryMoveEnemy(e, mx, my, 16);
+                                        const movedDist = Math.hypot(e.x - oldX, e.y - oldY);
+                                        if (movedDist > 0.15) {
+                                            const actualMoveAngle = Math.atan2(e.y - oldY, e.x - oldX);
+                                            e.angle = turnAngleTowards(e.angle, actualMoveAngle, 0.14);
+                                            e.walkCycle += 0.1;
+                                            e.stuckFrames = 0;
+                                        } else {
+                                            e.stuckFrames = (e.stuckFrames || 0) + 1;
+                                            e.angle = turnAngleTowards(e.angle, Math.atan2(steerPt.y - e.y, steerPt.x - e.x), 0.12);
+                                            if (run.stepIndex === 0 && !run.enteredTube && e.stuckFrames > 45) {
+                                                e.corridorRun = null;
+                                                e.corridorRoomPatrolLeft = 1;
+                                                selectNextWaypoint(e);
+                                                e.stuckFrames = 0;
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (!handledL8Corridor) {
+                const target = waypoints[e.targetWaypoint];
+                const tdx = target.x - e.x, tdy = target.y - e.y;
+                const distToTarget = Math.hypot(tdx, tdy);
+
+                if (e.waypointPauseTimer && e.waypointPauseTimer > 0) {
+                    e.waypointPauseTimer--;
+                    e.scanAngle = (e.scanAngle || 0) + 0.03;
+                    e.angle += Math.sin(e.scanAngle) * 0.015;
+                } else if (distToTarget < 24) {
+                    if (__updLevelId === 'level7_test' && e.isCorridorPatroller && e.corridorRoomPatrolLeft > 0) {
+                        e.corridorRoomPatrolLeft--;
+                    }
+                    selectNextWaypoint(e);
                 } else {
-                    e.stuckFrames = (e.stuckFrames || 0) + 1;
-                    // 稳定朝向航点目标，杜绝抽搐打摆
-                    const toTargetAngle = Math.atan2(steerTarget.y - e.y, steerTarget.x - e.x);
-                    e.angle = turnAngleTowards(e.angle, toTargetAngle, 0.08);
-                    if (e.stuckFrames > 20) {
-                        selectNextWaypoint(e);
+                    let speed = e.patrolSpeed || 1.2;
+                    if (((e.isObserver || e.isJammer) && playerInBlind) || (e.isObserver && inJammerZone) || inBlindZone(e.x, e.y) || (!e.isJammer && inJammerZone)) {
+                        speed = 0.35;
+                    }
+                    if (enemyInPool) speed *= 0.5;
+
+                    let steerTarget = target;
+                    if (!isDirectPathWalkableForEnemy(e.x, e.y, target.x, target.y, 12)) {
+                        const nextWp = findNextGridWaypoint(e, target.x, target.y);
+                        if (nextWp) steerTarget = nextWp;
+                    }
+
+                    const moveAngle = getObstacleSteeredHeading(e, steerTarget.x, steerTarget.y, speed, 16);
+                    const mx = Math.cos(moveAngle) * speed;
+                    const my = Math.sin(moveAngle) * speed;
+                    const oldX = e.x, oldY = e.y;
+
+                    let moved = tryMoveEnemy(e, mx, my, 16);
+                    const movedDist = Math.hypot(e.x - oldX, e.y - oldY);
+
+                    if (movedDist > 0.15) {
+                        const actualMoveAngle = Math.atan2(e.y - oldY, e.x - oldX);
+                        e.scanAngle = (e.scanAngle || 0) + 0.02;
+                        const targetFacing = actualMoveAngle + Math.sin(e.scanAngle) * 0.14;
+                        e.angle = turnAngleTowards(e.angle, targetFacing, 0.12);
+                        e.walkCycle += 0.1;
                         e.stuckFrames = 0;
+                    } else {
+                        e.stuckFrames = (e.stuckFrames || 0) + 1;
+                        // 稳定朝向航点目标，杜绝抽搐打摆
+                        const toTargetAngle = Math.atan2(steerTarget.y - e.y, steerTarget.x - e.x);
+                        e.angle = turnAngleTowards(e.angle, toTargetAngle, 0.08);
+                        if (e.stuckFrames > 20) {
+                            selectNextWaypoint(e);
+                            e.stuckFrames = 0;
+                        }
                     }
                 }
             }
@@ -26271,7 +27031,44 @@ function lightenColor(hex, amt) {
 }
 
 
-function drawAgent(x, y, angle, isPlayer, walkCycle, hitFlash, hp, maxHp, pendingDamage, alpha = 1.0, isObserver = false, enemyShield = 0, maxShield = 80, alert = false, flashTimer = 0, isDemon = false, isJammer = false, isSuited = false) {
+function drawRecord017GasMask(isWhiteMask = false) {
+    const bodyFill = isWhiteMask ? '#e8e8ec' : '#16181c';
+    const bodyStroke = isWhiteMask ? '#dc2626' : '#000000';
+    const canisterFill = isWhiteMask ? '#e8e8ec' : '#101114';
+    const boxFill = isWhiteMask ? '#e8e8ec' : '#101114';
+    const accentStroke = isWhiteMask ? '#dc2626' : '#22ff88';
+    const ribStroke = isWhiteMask ? '#9a9aa2' : '#2a2d33';
+    const visorFill = isWhiteMask ? '#f2f2f2' : '#12211a';
+
+    // 1. 面罩主体（保持原版尺寸；白款为白灰底 + #dc2626 红描边）
+    ctx.fillStyle = bodyFill;
+    ctx.strokeStyle = bodyStroke;
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.roundRect(1, -5.5, 10, 11, 3); ctx.fill(); ctx.stroke();
+    // 2. 中央滤毒盒（保持原版尺寸，带两道加强筋）
+    ctx.fillStyle = boxFill;
+    ctx.fillRect(9, -2.5, 3.5, 5);
+    ctx.strokeStyle = ribStroke; ctx.lineWidth = 0.8;
+    ctx.beginPath(); ctx.moveTo(9.8, -2.5); ctx.lineTo(9.8, 2.5); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(11, -2.5); ctx.lineTo(11, 2.5); ctx.stroke();
+    // 3. 目镜（保持原版尺寸；白款目镜本身为白色 #f2f2f2 + #dc2626 红描边，玩家款保持暗绿 + #22ff88）
+    ctx.fillStyle = visorFill;
+    ctx.strokeStyle = accentStroke; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.roundRect(4, -4, 5, 8, 2); ctx.fill(); ctx.stroke();
+    // 4. 两侧滤毒罐最后画（系带之前），x=6.2 与面罩中心在一条线上、正好贴在面罩两侧 (y=±7.4)
+    ctx.fillStyle = canisterFill;
+    ctx.beginPath(); ctx.arc(6.2, -7.4, 2.2, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(6.2, 7.4, 2.2, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = accentStroke; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.arc(6.2, -7.4, 2.2, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.arc(6.2, 7.4, 2.2, 0, Math.PI * 2); ctx.stroke();
+    // 5. 头带（面罩系带，绕过头盔两侧）
+    ctx.strokeStyle = '#0a0a0a'; ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.moveTo(1, -5.5); ctx.lineTo(-6, -7.5); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(1, 5.5); ctx.lineTo(-6, 7.5); ctx.stroke();
+}
+
+function drawAgent(x, y, angle, isPlayer, walkCycle, hitFlash, hp, maxHp, pendingDamage, alpha = 1.0, isObserver = false, enemyShield = 0, maxShield = 80, alert = false, flashTimer = 0, isDemon = false, isJammer = false, isSuited = false, isSpecial = false, isWhite = false, hasGasMask = false, maskStyle = '') {
     ctx.save();
     ctx.globalAlpha = alpha;
     ctx.translate(x, y);
@@ -26279,6 +27076,7 @@ function drawAgent(x, y, angle, isPlayer, walkCycle, hitFlash, hp, maxHp, pendin
     const isInBlind = !isPlayer && inBlindZone(x, y);
 
     const isL78Level = (typeof getCurrentLevelId === 'function') && (getCurrentLevelId() === 'level7_lab' || getCurrentLevelId() === 'level7_test');
+    const isWhiteEnemy = !isPlayer && isL78Level && !isDemon && !isJammer && !isObserver && !!isWhite;
 
     // ------------------- 盲区高亮紫色战术轮廓 (Purple Outline in Blind Zone) -------------------
     if (isInBlind) {
@@ -26343,7 +27141,7 @@ function drawAgent(x, y, angle, isPlayer, walkCycle, hitFlash, hp, maxHp, pendin
             ctx.fillRect(-20, -36, (Math.max(0, hp) / maxHp) * 40, 5);
             
             if (enemyShield > 0) {
-                ctx.fillStyle = isJammer ? '#C084FC' : ((isL78Level && !isPlayer && !isDemon && !isJammer && !isObserver && !isSuited) ? '#10b981' : '#00CCFF'); // L7/L8 默认敌人：头顶护盾条改主题色
+                ctx.fillStyle = isJammer ? '#C084FC' : ((isL78Level && !isPlayer && !isDemon && !isJammer && !isObserver && !isSuited) ? (isWhiteEnemy ? '#fca5a5' : '#10b981') : '#00CCFF'); // L7/L8 默认/白色特种兵头顶护盾条
                 ctx.fillRect(-20, -42, (enemyShield / maxShield) * 40, 4);
             }
         }
@@ -26516,8 +27314,11 @@ function drawAgent(x, y, angle, isPlayer, walkCycle, hitFlash, hp, maxHp, pendin
     // 现在两个分支画一样的模型（占位），等特殊模型设计好后只改 'special' 分支里的颜色/形状，
     // 不要改 isPlayer 判断本身，也不要在其他地方加模型分支。
     const isL7SpecialModel = isPlayer && (getCurrentLevelId() === 'level7_lab') && (typeof player !== 'undefined' && player.modelVariant === 'special');
-    // L7/L8 防毒面具状态分支点 (2026-11-09，Record 017 扩展到 L7)：player.modelVariant === 'gasmask' 时画防毒面具状态
-    const isGasMaskModel = isPlayer && (getCurrentLevelId() === 'level7_lab' || getCurrentLevelId() === 'level7_test') && (typeof player !== 'undefined' && player.modelVariant === 'gasmask');
+    // L7/L8 防毒面具状态分支点 (2026-11-09，Record 017 扩展到 L7；L8 支持敌人与白色面具配色)
+    const isGasMaskModel = isPlayer
+        ? ((getCurrentLevelId() === 'level7_lab' || getCurrentLevelId() === 'level7_test') && (typeof player !== 'undefined' && player.modelVariant === 'gasmask'))
+        : Boolean(hasGasMask);
+    const isWhiteMask = !isPlayer && (maskStyle === 'white' || isWhiteEnemy);
 
     if (isPlayer) {
         mainColor = isLvl0Player ? '#FF3344' : (isL78Player ? '#10b981' : (isL7SpecialModel ? '#00FF66' : '#00FF66')); // L7/L8 玩家主色翡翠绿
@@ -26544,15 +27345,23 @@ function drawAgent(x, y, angle, isPlayer, walkCycle, hitFlash, hp, maxHp, pendin
         mainColor = '#FFFFFF';
     }
 
-    // L7/L8 默认敌人：照西装特工配色（Record 015）改色，细节不动（2026-11-09）
-    // 底色/背心/插板/装备色改近黑系；mainColor 改 L8 主题色 #10b981（其余描红处改主题色；反光条/瞄具点/枪口指示/血条仍红，见下）
+    // L7/L8 默认敌人（及 L8 左房间白色特种兵变体）：底色/背心/插板/装备配色（细节结构不动）
     if (isL78Level && !isPlayer && !isDemon && !isJammer && !isObserver && !isSuited) {
-        baseTacticalColor = '#0d0d10';
-        vestColor = '#1c1e22';
-        plateColor = '#232529';
-        gearColor = '#232529';
-        gearColor2 = '#17181c';
-        mainColor = '#10b981'; // L7/L8 主题色（翡翠绿）
+        if (isWhiteEnemy) {
+            baseTacticalColor = '#e2e2e6';
+            vestColor = '#2a2a2e';
+            plateColor = '#1c1e22';
+            gearColor = '#dcdce2';
+            gearColor2 = '#17181c';
+            mainColor = '#FF3344';
+        } else {
+            baseTacticalColor = '#0d0d10';
+            vestColor = '#1c1e22';
+            plateColor = '#232529';
+            gearColor = '#232529';
+            gearColor2 = '#17181c';
+            mainColor = '#10b981'; // L7/L8 主题色（翡翠绿）
+        }
     }
 
     // L7/L8 主角：照西装特工配色改近黑系，绿色强调色保留（2026-11-09）
@@ -26588,8 +27397,8 @@ function drawAgent(x, y, angle, isPlayer, walkCycle, hitFlash, hp, maxHp, pendin
     ctx.beginPath(); ctx.roundRect(-9, -11.5 + legOffset, 8, 6, 2.5); ctx.fill();
     ctx.beginPath(); ctx.roundRect(-9, 5.5 - legOffset, 8, 6, 2.5); ctx.fill();
     
-    // 战术靴绑带与正面皮革 (调浅细节)
-    ctx.fillStyle = gearColor;
+    // 战术靴绑带与正面皮革 (白色变体靴子一律保持深色)
+    ctx.fillStyle = isWhiteEnemy ? '#232529' : gearColor;
     ctx.beginPath(); ctx.roundRect(-8, -10.5 + legOffset, 6.5, 4, 1.5); ctx.fill();
     ctx.beginPath(); ctx.roundRect(-8, 6.5 - legOffset, 6.5, 4, 1.5); ctx.fill();
 
@@ -26615,12 +27424,30 @@ function drawAgent(x, y, angle, isPlayer, walkCycle, hitFlash, hp, maxHp, pendin
     ctx.shadowBlur = 0; // 光晕只作用于躯干基底，后续不再发光
     // Record 014：胸前战术背心横纹（两条亮色横线，区别于 MOLLE 织带）
     if (isNewModelEnemy) {
-        ctx.strokeStyle = '#f2f2f2'; // L8 默认敌人照西装配色：横纹改白（呼应白衬衫）
+        ctx.strokeStyle = isWhiteEnemy ? '#9a9aa2' : '#f2f2f2'; // L8 默认敌人照西装配色：横纹改白（呼应白衬衫）
         ctx.globalAlpha = alpha * 0.85;
         ctx.lineWidth = 1.2;
         ctx.beginPath(); ctx.moveTo(-6, -3); ctx.lineTo(4, -3); ctx.stroke();
         ctx.beginPath(); ctx.moveTo(-6, 2); ctx.lineTo(4, 2); ctx.stroke();
         ctx.globalAlpha = alpha;
+    }
+    if (isWhiteEnemy) {
+        // 白色特种兵躯干迷彩浅灰/中灰碎斑块（5 处小不规则斑块，在护甲插板外缘仍清晰可辨）
+        const torsoPatches = [
+            { color: '#d0d0d6', pts: [[-8, -8], [-4, -9], [-3, -5], [-7, -5]] },
+            { color: '#a9a9b2', pts: [[2, -9], [6, -7], [5, -4], [1, -6]] },
+            { color: '#d0d0d6', pts: [[-7, 5], [-3, 4], [-2, 8], [-6, 9]] },
+            { color: '#a9a9b2', pts: [[1, 5], [6, 5], [7, 8], [2, 8]] },
+            { color: '#d0d0d6', pts: [[-9, -2], [-6, -3], [-5, 2], [-8, 3]] }
+        ];
+        for (const patch of torsoPatches) {
+            ctx.fillStyle = patch.color;
+            ctx.beginPath();
+            ctx.moveTo(patch.pts[0][0], patch.pts[0][1]);
+            for (let k = 1; k < patch.pts.length; k++) ctx.lineTo(patch.pts[k][0], patch.pts[k][1]);
+            ctx.closePath();
+            ctx.fill();
+        }
     }
 
     // 3.2 背部战术电台、背包装备包与天线 (Tactical Radio Back Unit & Antenna - 调浅细节)
@@ -26685,8 +27512,8 @@ function drawAgent(x, y, angle, isPlayer, walkCycle, hitFlash, hp, maxHp, pendin
     if (enemyShield > 0 && (isJammer || (isL78Level && isNewModelEnemy))) {
         // 半弧形的高能前向护盾 (Front Semi-Arc Energy Shield)
         ctx.save();
-        ctx.strokeStyle = isL78Level ? '#10b981' : '#C084FC'; // L7/L8 默认敌人：敌方护盾改主题色
-        ctx.shadowColor = isL78Level ? '#10b981' : '#A855F7';
+        ctx.strokeStyle = isWhiteEnemy ? '#FF3344' : (isL78Level ? '#10b981' : '#C084FC'); // 白色特种兵警戒红 / L7-L8 默认翡翠绿
+        ctx.shadowColor = isWhiteEnemy ? '#FF3344' : (isL78Level ? '#10b981' : '#A855F7');
         ctx.shadowBlur = 0; // 优化：敌人护盾弧去光晕（弧线本身不变）
         ctx.lineWidth = 3.2;
         // 半弧：智能体正前方 (-Math.PI * 0.48 到 +Math.PI * 0.48)
@@ -26695,7 +27522,7 @@ function drawAgent(x, y, angle, isPlayer, walkCycle, hitFlash, hp, maxHp, pendin
         ctx.stroke();
 
         // 内部微电弧
-        ctx.strokeStyle = isL78Level ? '#A7F3D0' : '#F3E8FF'; // 内弧：浅绿
+        ctx.strokeStyle = isWhiteEnemy ? '#fca5a5' : (isL78Level ? '#A7F3D0' : '#F3E8FF'); // 内弧：浅红 / 浅绿
         ctx.lineWidth = 1.2;
         ctx.shadowBlur = 0; // 优化：敌人护盾内弧去光晕（弧线本身不变）
         ctx.beginPath();
@@ -26707,7 +27534,7 @@ function drawAgent(x, y, angle, isPlayer, walkCycle, hitFlash, hp, maxHp, pendin
         tipAngles.forEach(tipAng => {
             const tx = Math.cos(tipAng) * 23;
             const ty = Math.sin(tipAng) * 23;
-            ctx.fillStyle = isL78Level ? '#34D399' : '#E879F9'; // 发生器节点：亮绿
+            ctx.fillStyle = isWhiteEnemy ? '#f87171' : (isL78Level ? '#34D399' : '#E879F9'); // 发生器节点：亮红 / 亮绿
             ctx.beginPath();
             ctx.arc(tx, ty, 2.5, 0, Math.PI * 2);
             ctx.fill();
@@ -26825,20 +27652,21 @@ function drawAgent(x, y, angle, isPlayer, walkCycle, hitFlash, hp, maxHp, pendin
         });
 
     } else {
-        // 5.1 战术伸缩枪托 (Collapsible Stock - 调浅细节)
-        ctx.fillStyle = gearColor2;
+        const gunDark1 = isWhiteEnemy ? '#17181c' : gearColor2;
+        const gunDark2 = isWhiteEnemy ? '#232529' : gearColor;
+        // 5.1 战术伸缩枪托 (Collapsible Stock - 调浅细节；白色变体保持深色)
+        ctx.fillStyle = gunDark1;
         ctx.fillRect(-4, -1.5, 4, 3);
-        // 枪托托腮板细节 (调浅细节)
-        ctx.fillStyle = gearColor;
+        // 枪托托腮板细节
+        ctx.fillStyle = gunDark2;
         ctx.fillRect(-3, -2, 2.5, 1);
 
-        // 5.2 精密枪身与机匣 (Upper Receiver & Handguard - 调浅细节)
-        ctx.fillStyle = gearColor2;
+        // 5.2 精密枪身与机匣 (Upper Receiver & Handguard)
+        ctx.fillStyle = gunDark1;
         ctx.fillRect(0, -2, 17, 4);
 
         // 5.3 弯曲战术弹匣 (Tactical Curved Magazine)
-        // 弹匣朝前方微弯突显真枪感觉 (调浅细节)
-        ctx.fillStyle = gearColor;
+        ctx.fillStyle = gunDark2;
         ctx.beginPath();
         ctx.moveTo(7, 1);
         ctx.quadraticCurveTo(8, 5, 10, 8);
@@ -26847,22 +27675,22 @@ function drawAgent(x, y, angle, isPlayer, walkCycle, hitFlash, hp, maxHp, pendin
         ctx.closePath();
         ctx.fill();
 
-        // 5.4 顶部全息/红点战术瞄具 (EoTech Holographic Sight - 调浅细节)
-        ctx.fillStyle = gearColor2;
+        // 5.4 顶部全息/红点战术瞄具 (长方形填 #17181c 近黑，红点填 #FF3344)
+        ctx.fillStyle = isWhiteEnemy ? '#17181c' : gearColor2;
         ctx.fillRect(2, -3.2, 7, 1.5);
-        ctx.fillStyle = (isNewModelEnemy && !isSuited) ? '#FF3344' : mainColor; // L8 默认敌人：瞄具激光点保持红色
+        ctx.fillStyle = (isWhiteEnemy || (isNewModelEnemy && !isSuited)) ? '#FF3344' : mainColor;
         ctx.fillRect(4.5, -3.6, 2, 1);
 
-        // 5.5 侧挂激光瞄准器 (PEQ-15 Laser Designator - 调浅细节)
-        ctx.fillStyle = gearColor;
+        // 5.5 侧挂激光瞄准器 (PEQ-15 Laser Designator)
+        ctx.fillStyle = gunDark2;
         ctx.fillRect(6, 1.8, 4.5, 1.5);
 
-        // 5.6 战术快拆消音器 (QD Suppressor - 调浅细节)
-        ctx.fillStyle = gearColor2;
+        // 5.6 战术快拆消音器 (QD Suppressor)
+        ctx.fillStyle = gunDark1;
         ctx.fillRect(17, -2.5, 6, 5);
 
         // 5.7 枪口极微弱消焰指示
-        ctx.fillStyle = (isNewModelEnemy && !isSuited) ? '#FF3344' : mainColor; // L8 默认敌人：枪口消焰指示保持红色
+        ctx.fillStyle = (isWhiteEnemy || (isNewModelEnemy && !isSuited)) ? '#FF3344' : mainColor;
         ctx.fillRect(22.5, -0.8, 1.5, 1.6);
     }
 
@@ -26870,10 +27698,10 @@ function drawAgent(x, y, angle, isPlayer, walkCycle, hitFlash, hp, maxHp, pendin
 
     }
 
-    // ------------------- 6. 战术双手 & 护甲手套 (Oakley Combat Gloves - 调浅细节) -------------------
+    // ------------------- 6. 战术双手 & 护甲手套 (白色变体圆形持枪手套保持 #17181c + #FF3344 描边，不填白) -------------------
     if (!isSuited) {
-    ctx.fillStyle = gearColor;
-    ctx.strokeStyle = mainColor;
+    ctx.fillStyle = isWhiteEnemy ? '#17181c' : gearColor;
+    ctx.strokeStyle = isWhiteEnemy ? '#FF3344' : mainColor;
     ctx.lineWidth = 1;
 
     if (isLvl0Player) {
@@ -26920,6 +27748,22 @@ function drawAgent(x, y, angle, isPlayer, walkCycle, hitFlash, hp, maxHp, pendin
     ctx.fillStyle = (isNewModelEnemy && helmetGrad) ? helmetGrad : gearColor;
     ctx.beginPath(); ctx.arc(-0.5, 0, 8.8, 0, Math.PI * 2); ctx.fill();
     ctx.strokeStyle = mainColor; ctx.lineWidth = 1.6; ctx.stroke();
+    if (isWhiteEnemy) {
+        // 白色特种兵头盔迷彩碎斑块（3 处小不规则斑块）
+        const helmetPatches = [
+            { color: '#d0d0d6', pts: [[-4, -5], [1, -6], [2, -2], [-3, -1]] },
+            { color: '#a9a9b2', pts: [[1, 1], [5, 0], [4, 5], [0, 4]] },
+            { color: '#d0d0d6', pts: [[-5, 2], [-1, 3], [-2, 6], [-6, 5]] }
+        ];
+        for (const patch of helmetPatches) {
+            ctx.fillStyle = patch.color;
+            ctx.beginPath();
+            ctx.moveTo(patch.pts[0][0], patch.pts[0][1]);
+            for (let k = 1; k < patch.pts.length; k++) ctx.lineTo(patch.pts[k][0], patch.pts[k][1]);
+            ctx.closePath();
+            ctx.fill();
+        }
+    }
     // Record 014 改版（2026-11-09）：头盔反光条改成横着的窄长方形，位于头盔中后部；L7/L8 主角同款反光条为绿色（mainColor #10b981），与敌人红区分
     // 原版是沿朝向轴贯穿全头的细带；现改为横向窄条（侧向 9px），贴在头盔中后部（x -6.1~-3.9）
     if (isNewModelEnemy || (isPlayer && isL78Level)) {
@@ -26970,33 +27814,8 @@ function drawAgent(x, y, angle, isPlayer, walkCycle, hitFlash, hp, maxHp, pendin
         ctx.fill();
         ctx.shadowBlur = 0; // 恢复 shadowBlur
     } else {
-        // 防毒面具（Record 017，L8 玩家 gasmask 状态）：近黑色全面罩，代替护目镜 + 夜视仪
-        // 面罩主体（前伸出头盔）
-        ctx.fillStyle = '#16181c';
-        ctx.strokeStyle = '#000000';
-        ctx.lineWidth = 1;
-        ctx.beginPath(); ctx.roundRect(1, -5.5, 10, 11, 3); ctx.fill(); ctx.stroke();
-        // 两侧滤毒罐（绿描边）
-        ctx.fillStyle = '#101114';
-        ctx.beginPath(); ctx.arc(3.5, -4.5, 2.2, 0, Math.PI * 2); ctx.fill();
-        ctx.beginPath(); ctx.arc(3.5, 4.5, 2.2, 0, Math.PI * 2); ctx.fill();
-        ctx.strokeStyle = '#22ff88'; ctx.lineWidth = 1;
-        ctx.beginPath(); ctx.arc(3.5, -4.5, 2.2, 0, Math.PI * 2); ctx.stroke();
-        ctx.beginPath(); ctx.arc(3.5, 4.5, 2.2, 0, Math.PI * 2); ctx.stroke();
-        // 中央滤毒盒（前方，带两道加强筋）
-        ctx.fillStyle = '#101114';
-        ctx.fillRect(9, -2.5, 3.5, 5);
-        ctx.strokeStyle = '#2a2d33'; ctx.lineWidth = 0.8;
-        ctx.beginPath(); ctx.moveTo(9.8, -2.5); ctx.lineTo(9.8, 2.5); ctx.stroke();
-        ctx.beginPath(); ctx.moveTo(11, -2.5); ctx.lineTo(11, 2.5); ctx.stroke();
-        // 目镜（整体式全景镜片，深色镜面 + 绿描边保留）
-        ctx.fillStyle = '#12211a';
-        ctx.strokeStyle = '#22ff88'; ctx.lineWidth = 1;
-        ctx.beginPath(); ctx.roundRect(4, -4, 5, 8, 2); ctx.fill(); ctx.stroke();
-        // 头带（面罩系带，绕过头盔两侧）
-        ctx.strokeStyle = '#0a0a0a'; ctx.lineWidth = 1.2;
-        ctx.beginPath(); ctx.moveTo(1, -5.5); ctx.lineTo(-6, -7.5); ctx.stroke();
-        ctx.beginPath(); ctx.moveTo(1, 5.5); ctx.lineTo(-6, 7.5); ctx.stroke();
+        // 防毒面具（Record 017，玩家近黑+绿边 / L8 左房间白色面具+红边）
+        drawRecord017GasMask(isWhiteMask);
     }
 
     }
@@ -27005,45 +27824,79 @@ function drawAgent(x, y, angle, isPlayer, walkCycle, hitFlash, hp, maxHp, pendin
     // 2026-11-09：黑白西装 + 防弹衣 + 携行具 + 夜视仪 + 枪；无其他装备、无状态光环。
     // L8 现有默认敌人不受影响（本分支只在 isSuited 时走，2-7 节对西装特工整体跳过）。
     if (isSuited) {
+        const isWhiteOvercoat = isWhiteEnemy;
         const legOffset = Math.sin(walkCycle) * 5.5;
 
-        // 黑皮鞋（代替战术靴，保留步态摆动）
+        // 黑皮鞋（代替战术靴，保留步态摆动；白色大衣款鞋尖/后跟明确露在 x=-17 下摆外）
+        const shoeX = isWhiteOvercoat ? -20 : -9;
+        const shoeYTop = isWhiteOvercoat ? (-9.5 + legOffset * 0.4) : (-11.5 + legOffset);
+        const shoeYBot = isWhiteOvercoat ? (3.5 - legOffset * 0.4) : (5.5 - legOffset);
         ctx.fillStyle = '#050505';
-        ctx.beginPath(); ctx.roundRect(-9, -11.5 + legOffset, 8, 6, 2.5); ctx.fill();
-        ctx.beginPath(); ctx.roundRect(-9, 5.5 - legOffset, 8, 6, 2.5); ctx.fill();
+        ctx.beginPath(); ctx.roundRect(shoeX, shoeYTop, 8, 6, 2.5); ctx.fill();
+        ctx.beginPath(); ctx.roundRect(shoeX, shoeYBot, 8, 6, 2.5); ctx.fill();
         // 鞋面微光
         ctx.fillStyle = '#1c1c1f';
-        ctx.fillRect(-8, -10.5 + legOffset, 6, 1.2);
-        ctx.fillRect(-8, 6.5 - legOffset, 6, 1.2);
+        ctx.fillRect(shoeX + 1, shoeYTop + 1, 6, 1.2);
+        ctx.fillRect(shoeX + 1, shoeYBot + 1, 6, 1.2);
 
-        // 西装外套（黑）
-        ctx.fillStyle = '#0d0d10';
-        ctx.strokeStyle = '#000000';
-        ctx.lineWidth = 1;
-        ctx.beginPath(); ctx.roundRect(-10, -10, 18, 20, 4.5); ctx.fill(); ctx.stroke();
+        if (isWhiteOvercoat) {
+            // 白色大衣特工：明显前窄后宽倒梯形多边形（前缘 (8,-8.5)/(8,8.5) 宽17 → 下摆 (-17,14.5)/(-17,-14.5) 宽29）
+            ctx.fillStyle = '#e2e2e6';
+            ctx.strokeStyle = '#9a9aa2';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(8, -8.5);
+            ctx.lineTo(8, 8.5);
+            ctx.lineTo(-17, 14.5);
+            ctx.lineTo(-17, -14.5);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+
+            // 下摆边沿细线 (x=-17, y=-14.5..14.5) + 后背中缝开衩 ((-17,0) 到 (-10,0)) + 领口薄领边 (x=-8 短横线)
+            ctx.strokeStyle = '#9a9aa2';
+            ctx.lineWidth = 1.2;
+            ctx.beginPath(); ctx.moveTo(-17, -14.5); ctx.lineTo(-17, 14.5); ctx.stroke();
+            ctx.lineWidth = 1.3;
+            ctx.beginPath(); ctx.moveTo(-17, 0); ctx.lineTo(-10, 0); ctx.stroke();
+            ctx.lineWidth = 1.2;
+            ctx.beginPath(); ctx.moveTo(-8, -5.5); ctx.lineTo(-8, 5.5); ctx.stroke();
+        } else {
+            // 西装外套（黑）
+            ctx.fillStyle = '#0d0d10';
+            ctx.strokeStyle = '#000000';
+            ctx.lineWidth = 1;
+            ctx.beginPath(); ctx.roundRect(-10, -10, 18, 20, 4.5); ctx.fill(); ctx.stroke();
+        }
 
         // 白衬衫（胸前）
-        ctx.fillStyle = '#f2f2f2';
+        ctx.fillStyle = isWhiteOvercoat ? '#ffffff' : '#f2f2f2';
         ctx.fillRect(-2, -3.5, 10, 7);
         // 细黑领带
         ctx.fillStyle = '#0a0a0a';
         ctx.fillRect(0, -1.2, 7, 2.4);
 
         // 防弹衣：左右两片插板（敞开式，中间露出衬衫 + 领带）
-        ctx.fillStyle = '#1c1e22';
-        ctx.strokeStyle = '#33363b';
+        ctx.fillStyle = isWhiteOvercoat ? '#dcdce2' : '#1c1e22';
+        ctx.strokeStyle = isWhiteOvercoat ? '#9a9aa2' : '#33363b';
         ctx.lineWidth = 0.8;
         ctx.beginPath(); ctx.roundRect(-7, -8.5, 12, 6, 2); ctx.fill(); ctx.stroke();
         ctx.beginPath(); ctx.roundRect(-7, 2.5, 12, 6, 2); ctx.fill(); ctx.stroke();
 
         // 携行具：胸前两条织带 + 两个小弹匣包
-        ctx.strokeStyle = '#000000';
+        ctx.strokeStyle = isWhiteOvercoat ? '#0a0a0a' : '#000000';
         ctx.lineWidth = 1.2;
         ctx.beginPath(); ctx.moveTo(-3, -8.5); ctx.lineTo(-3, 8.5); ctx.stroke();
         ctx.beginPath(); ctx.moveTo(1, -8.5); ctx.lineTo(1, 8.5); ctx.stroke();
-        ctx.fillStyle = '#16181c';
+        ctx.fillStyle = isWhiteOvercoat ? '#c9c9cf' : '#16181c';
         ctx.fillRect(3, -7, 3, 3);
         ctx.fillRect(3, 4, 3, 3);
+        if (isWhiteOvercoat) {
+            ctx.strokeStyle = '#9a9aa2';
+            ctx.lineWidth = 0.6;
+            ctx.strokeRect(3, -7, 3, 3);
+            ctx.strokeRect(3, 4, 3, 3);
+        }
 
         // 枪械（标准步枪画法，深色版）
         ctx.save();
@@ -27065,10 +27918,10 @@ function drawAgent(x, y, angle, isPlayer, walkCycle, hitFlash, hp, maxHp, pendin
         ctx.quadraticCurveTo(6, 5, 5, 1);
         ctx.closePath();
         ctx.fill();
-        // 5.4 顶部全息/红点战术瞄具
+        // 5.4 顶部全息/红点战术瞄具（#17181c 近黑 + #FF3344 红点）
         ctx.fillStyle = '#17181c';
         ctx.fillRect(2, -3.2, 7, 1.5);
-        ctx.fillStyle = mainColor;
+        ctx.fillStyle = isWhiteOvercoat ? '#FF3344' : mainColor;
         ctx.fillRect(4.5, -3.6, 2, 1);
         // 5.5 侧挂激光瞄准器
         ctx.fillStyle = '#232529';
@@ -27077,13 +27930,13 @@ function drawAgent(x, y, angle, isPlayer, walkCycle, hitFlash, hp, maxHp, pendin
         ctx.fillStyle = '#17181c';
         ctx.fillRect(17, -2.5, 6, 5);
         // 5.7 枪口极微弱消焰指示
-        ctx.fillStyle = mainColor;
+        ctx.fillStyle = isWhiteOvercoat ? '#FF3344' : mainColor;
         ctx.fillRect(22.5, -0.8, 1.5, 1.6);
         ctx.restore();
 
-        // 双手（黑手套）
-        ctx.fillStyle = '#0a0a0a';
-        ctx.strokeStyle = '#222222';
+        // 双手（黑手套，#17181c + 描边 #FF3344 / #222222）
+        ctx.fillStyle = isWhiteOvercoat ? '#17181c' : '#0a0a0a';
+        ctx.strokeStyle = isWhiteOvercoat ? '#FF3344' : '#222222';
         ctx.lineWidth = 1;
         ctx.beginPath(); ctx.arc(14, -2, 2.8, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
         ctx.beginPath(); ctx.arc(5, 5, 2.8, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
@@ -27095,10 +27948,10 @@ function drawAgent(x, y, angle, isPlayer, walkCycle, hitFlash, hp, maxHp, pendin
         }
 
         // 简化头盔（只有盔体 + 横向反光条，与 L8 新模型同款位置）
-        ctx.fillStyle = '#141416';
+        ctx.fillStyle = isWhiteOvercoat ? '#e8e8ec' : '#141416';
         ctx.beginPath(); ctx.arc(-0.5, 0, 8.0, 0, Math.PI * 2); ctx.fill();
         ctx.strokeStyle = '#000000'; ctx.lineWidth = 1.2; ctx.stroke();
-        ctx.fillStyle = mainColor;
+        ctx.fillStyle = isWhiteOvercoat ? '#FF3344' : mainColor;
         ctx.globalAlpha = alpha * 0.9;
         ctx.fillRect(-6.1, -4.5, 2.2, 9);
         ctx.globalAlpha = alpha;
@@ -27111,23 +27964,28 @@ function drawAgent(x, y, angle, isPlayer, walkCycle, hitFlash, hp, maxHp, pendin
         ctx.strokeStyle = '#232326';
         ctx.beginPath(); ctx.moveTo(0, -8); ctx.quadraticCurveTo(3, -6, 4.5, -3.5); ctx.stroke();
 
-        // GPNVG-18 四目夜视仪（固定架 + 4 镜筒 + 4 绿镜片）
-        ctx.fillStyle = '#111113';
-        ctx.fillRect(4.5, -1.5, 1.8, 3);
-        ctx.fillRect(5.5, -5.0, 4, 2.2);
-        ctx.fillRect(5.8, -2.4, 4, 2.2);
-        ctx.fillRect(5.8, 0.2, 4, 2.2);
-        ctx.fillRect(5.5, 2.8, 4, 2.2);
-        ctx.fillStyle = '#22ff88';
-        ctx.shadowColor = '#22ff88';
-        ctx.shadowBlur = 0; // 优化：西装特工镜片去光晕（镜片不变）
-        ctx.beginPath();
-        ctx.arc(9.7, -3.9, 1.2, 0, Math.PI * 2);
-        ctx.arc(10.0, -1.3, 1.2, 0, Math.PI * 2);
-        ctx.arc(10.0, 1.3, 1.2, 0, Math.PI * 2);
-        ctx.arc(9.7, 3.9, 1.2, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.shadowBlur = 0;
+        if (isGasMaskModel) {
+            // 佩戴防毒面具时代替四目夜视仪（Record 017 风格）
+            drawRecord017GasMask(isWhiteMask);
+        } else {
+            // GPNVG-18 四目夜视仪（固定架 + 4 镜筒 + 4 绿镜片）
+            ctx.fillStyle = '#111113';
+            ctx.fillRect(4.5, -1.5, 1.8, 3);
+            ctx.fillRect(5.5, -5.0, 4, 2.2);
+            ctx.fillRect(5.8, -2.4, 4, 2.2);
+            ctx.fillRect(5.8, 0.2, 4, 2.2);
+            ctx.fillRect(5.5, 2.8, 4, 2.2);
+            ctx.fillStyle = '#22ff88';
+            ctx.shadowColor = '#22ff88';
+            ctx.shadowBlur = 0; // 优化：西装特工镜片去光晕（镜片不变）
+            ctx.beginPath();
+            ctx.arc(9.7, -3.9, 1.2, 0, Math.PI * 2);
+            ctx.arc(10.0, -1.3, 1.2, 0, Math.PI * 2);
+            ctx.arc(10.0, 1.3, 1.2, 0, Math.PI * 2);
+            ctx.arc(9.7, 3.9, 1.2, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.shadowBlur = 0;
+        }
     }
     ctx.restore();
 
@@ -28333,7 +29191,7 @@ function draw() {
             if (e.isCerberus) {
                 drawCerberus(e);
             } else {
-                drawAgent(e.x, e.y, e.angle, false, e.walkCycle, e.hitTimer > 0, e.hp, e.maxHp, e.pendingDamage, e.deathAlpha, e.isObserver, e.shield, e.maxShield, e.alert, e.flashTimer || 0, e.isDemon || false, e.isJammer || false, e.isSuited || false);
+                drawAgent(e.x, e.y, e.angle, false, e.walkCycle, e.hitTimer > 0, e.hp, e.maxHp, e.pendingDamage, e.deathAlpha, e.isObserver, e.shield, e.maxShield, e.alert, e.flashTimer || 0, e.isDemon || false, e.isJammer || false, e.isSuited || false, e.isSpecial || false, e.isWhite || false, e.hasGasMask || false, e.maskStyle || '');
             }
         }
     });

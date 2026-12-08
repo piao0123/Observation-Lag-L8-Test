@@ -3218,10 +3218,9 @@ function drawEyewashStationStandaloneDynamic(ctx, cx, cy, angle = 0, time = 0, f
 // Level 8 · 西侧三角房（实验室）常驻电压不稳动态暗色罩子（5大区单区单事件版）
 // 分区：5 个大区（1区 x<400, 2区 400<=x<600, 3区 600<=x<850, 4区 850<=x<1050, 5区 x>=1050）
 // 边界：四条沿 50px 砖缝走的折线（y 每 100px 一段，k=floor((y-450)/100)，x 偏移 ((k*5+phase)%3-1)*50）
-// 闪烁：平时 5 区全亮（1.0）；每次纯随机选 1 个区（不与上次相同）触发一次固定波形事件（0.70 秒）；
-//      事件内先 3 次微幅快闪（只暗到 0.86–0.88），再 1 次明显深闪（下到 0.62、底部停 0.08 秒、0.18 秒缓慢回升）；
-//      事件结束后 5 区全亮保持固定 3 秒再触发下一个区；最暗 0.62；波形固定不变，不再每次随机。
-// 防舞厅：一次只闪 1 个区、微幅闪浅、深闪每事件只有 1 次、亮的时间（3.0 秒）远多于闪的时间（0.70 秒）。
+// 闪烁：无状态纯墙钟驱动，固定 3.94 秒周期 = 0.94 秒事件 + 3.00 秒安静；每次只闪 zoneForEvent(n) 选中的 1 个区；
+//      事件内先 3 次微幅闪（0.86–0.88，下降段 >= 0.12s 防低帧丢峰），再 1 次深闪（0.62，停 0.08s，0.18s 回升）；
+//      其余 4 个区及安静期亮度均为 1.0，不画遮罩；视口裁剪仅跳过绘制，不碰任何状态。
 // =========================================================================
 const _l8LabZones = (function() {
     function getBoundaryX(base, phase, k) {
@@ -3271,72 +3270,40 @@ const _l8LabZones = (function() {
     return zones;
 })();
 
-// 固定波形关键帧表 [事件内时间(秒), 亮度]：3 次微幅快闪（0.86–0.88）→ 1 次深闪（0.62，
-// 底部停 0.08 秒，0.18 秒缓慢回升）→ 结束。每次事件波形完全相同；亮度是墙钟时间的纯函数。
+// 无状态固定波形关键帧表 [事件内秒数, 亮度]：周期 3.94s = 事件 0.94s + 安静 3.00s
+const _L8_FLICKER_PERIOD_MS = 3940;
+const _L8_FLICKER_EVENT_SEC = 0.94;
 const _L8_FLICKER_KEYS = [
-    [0.00, 1.00], [0.07, 0.88], [0.12, 1.00], [0.19, 0.86], [0.24, 1.00],
-    [0.31, 0.88], [0.36, 1.00], [0.44, 0.62], [0.52, 0.62], [0.70, 1.00]
+    [0.00, 1.00], [0.12, 0.88], [0.20, 1.00],
+    [0.32, 0.86], [0.40, 1.00],
+    [0.52, 0.88], [0.60, 1.00],
+    [0.68, 0.62], [0.76, 0.62], [0.94, 1.00]
 ];
-const _l8FlickerState = {
-    lastTime: 0,
-    activeZoneIdx: -1,      // 当前正在闪的区索引（0–4），-1 表示全亮待机
-    lastZoneIdx: -1,        // 上一次闪过的区索引（0–4）
-    flashStartTime: 0,
-    totalDuration: 0.70,   // 一次事件固定 0.70 秒（波形固定，见 _L8_FLICKER_KEYS）
-    lastFlashEndTime: 0,    // 上一次闪结束的时间
-    nextInterval: 3.0       // 下一次闪的间隔（固定 3 秒）
-};
 
-function _updateL8FlickerSignal(time) {
-    if (_l8FlickerState.lastTime === 0 || time < _l8FlickerState.lastTime || time - _l8FlickerState.lastTime > 1.0) {
-        _l8FlickerState.lastTime = time;
-        _l8FlickerState.activeZoneIdx = -1;
-        _l8FlickerState.lastFlashEndTime = time;
-        _l8FlickerState.nextInterval = 3.0;
-        return;
-    }
-    _l8FlickerState.lastTime = time;
-
-    // 1. 当前正在闪某一个区：检查是否结束
-    if (_l8FlickerState.activeZoneIdx >= 0) {
-        if (time - _l8FlickerState.flashStartTime >= _l8FlickerState.totalDuration) {
-            _l8FlickerState.activeZoneIdx = -1;
-            _l8FlickerState.lastFlashEndTime = time;
-            _l8FlickerState.nextInterval = 3.0; // 闪完后固定隔 3 秒
-        }
-        return;
-    }
-
-    // 2. 平时全亮：等待间隔（固定 3 秒）到了之后，纯随机选 1 个区（不能和上次同区）闪一下
-    if (time - _l8FlickerState.lastFlashEndTime >= _l8FlickerState.nextInterval) {
-        let nextIdx;
-        if (_l8FlickerState.lastZoneIdx >= 0 && _l8FlickerState.lastZoneIdx < 5) {
-            const r = Math.floor(Math.random() * 4);
-            nextIdx = r >= _l8FlickerState.lastZoneIdx ? r + 1 : r;
-        } else {
-            nextIdx = Math.floor(Math.random() * 5);
-        }
-
-        _l8FlickerState.activeZoneIdx = nextIdx;
-        _l8FlickerState.lastZoneIdx = nextIdx;
-        _l8FlickerState.flashStartTime = time;
-    }
+function _rawZoneForEvent(n) {
+    const u = ((n * 2654435761) >>> 0) / 4294967296;
+    if (u < 4 / 24) return 1;
+    if (u < 9 / 24) return 2;
+    if (u < 15 / 24) return 3;
+    if (u < 20 / 24) return 4;
+    return 5;
 }
 
-function _sampleL8ActiveFlashBrightness(time) {
-    if (_l8FlickerState.activeZoneIdx < 0) return 1.0;
-    const dt = time - _l8FlickerState.flashStartTime;
-    if (dt <= 0 || dt >= _l8FlickerState.totalDuration) return 1.0;
+function zoneForEvent(n) {
+    const z = _rawZoneForEvent(n);
+    const prev = _rawZoneForEvent(n - 1);
+    return z === prev ? (z % 5) + 1 : z;
+}
 
-    // 固定波形关键帧采样：找到 dt 所在段，段内余弦缓动插值
+function _sampleL8FlickerBrightness(phase) {
+    if (phase <= 0 || phase >= _L8_FLICKER_EVENT_SEC) return 1.0;
     const keys = _L8_FLICKER_KEYS;
     for (let i = 0; i < keys.length - 1; i++) {
         const t0 = keys[i][0], b0 = keys[i][1];
         const t1 = keys[i + 1][0], b1 = keys[i + 1][1];
-        if (dt >= t0 && dt < t1) {
-            const u = (dt - t0) / (t1 - t0);
-            const f = 0.5 - 0.5 * Math.cos(Math.PI * u);
-            return Math.max(0.60, Math.min(1.0, b0 + (b1 - b0) * f));
+        if (phase >= t0 && phase < t1) {
+            const u = (phase - t0) / (t1 - t0);
+            return Math.max(0.60, Math.min(1.0, b0 + (b1 - b0) * u));
         }
     }
     return 1.0;
@@ -3345,7 +3312,7 @@ function _sampleL8ActiveFlashBrightness(time) {
 window.__drawL8LabFlicker = function(ctx, minScreenX, minScreenY, maxScreenX, maxScreenY) {
     if (!ctx) return;
 
-    // 1. 视口剔除：西侧三角房包围盒 x 130–1330、y 460–1975
+    // 1. 纯画图视口裁剪：西侧三角房包围盒 x 130–1330、y 460–1975；不在画面内仅跳过绘制
     const camX = (typeof window !== 'undefined' && typeof window.cameraX === 'number') ? window.cameraX : 0;
     const camY = (typeof window !== 'undefined' && typeof window.cameraY === 'number') ? window.cameraY : 0;
     const vw = (typeof width !== 'undefined' && width > 0) ? width : (window.innerWidth || 1280);
@@ -3358,19 +3325,18 @@ window.__drawL8LabFlicker = function(ctx, minScreenX, minScreenY, maxScreenX, ma
         return;
     }
 
-    // 2. 更新单区单闪状态
-    const time = Date.now() * 0.001;
-    _updateL8FlickerSignal(time);
+    // 2. 纯墙钟时间计算：phase ∈ [0, 3.94)，phase >= 0.94 时全亮跳过
+    const now = Date.now();
+    const phase = (now % _L8_FLICKER_PERIOD_MS) / 1000;
+    if (phase >= _L8_FLICKER_EVENT_SEC) return;
 
-    // 平时 5 个区亮度都是 1.0，直接跳过不画任何罩子
-    if (_l8FlickerState.activeZoneIdx < 0) return;
-
-    const b = _sampleL8ActiveFlashBrightness(time);
+    const n = Math.floor(now / _L8_FLICKER_PERIOD_MS);
+    const b = _sampleL8FlickerBrightness(phase);
     const alpha = Math.max(0, Math.min(0.40, 1.0 - b));
     if (alpha <= 0.002) return;
 
-    // 3. 只画当前被挑中的那 1 个区，其他 4 个区保持 1.0 不动
-    const zone = _l8LabZones[_l8FlickerState.activeZoneIdx];
+    // 3. 只画当前事件选中那 1 个区，其余 4 个区保持 1.0 不动
+    const zone = _l8LabZones[zoneForEvent(n) - 1];
     if (!zone) return;
 
     ctx.save();
@@ -3689,10 +3655,9 @@ function drawWestFloorBloodAndDragTrails(ctx) {
 
 // ---- L8 拆分：显式导出本文件全部顶层定义（供 level7_test.js 壳文件 import；打包器靠 import 保留定义，原代码逐字不动）----
 export {
-  _l8FlickerState,
   _l8LabZones,
-  _sampleL8ActiveFlashBrightness,
-  _updateL8FlickerSignal,
+  _sampleL8FlickerBrightness,
+  zoneForEvent,
   drawEyewashStationStandalone,
   drawEyewashStationStandaloneDynamic,
   drawFireExtinguisherPairStandalone,
