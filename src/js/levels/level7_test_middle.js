@@ -1578,7 +1578,8 @@ function getBufferDeconLiquidNozzles(cx, cy, angle, isNorth, getCorridor) {
 // - 4倍超采样(SS=4)离屏精灵 + 实时读取 openProgress / wheelAngle / isLocked
 // =========================================================================
 function createCorridorDoorSprite(logicalW, logicalH, drawFn) {
-    const SS = 2; // 2026-11-21 优化：静态缓存超采样 4→2（源像素减 4 倍，drawImage 大降；2x 仍超采样，细字无损）;
+    const SS = 4; // 2026-12-09 回调 4：气密门 + 生物识别终端（指纹锁）细节极细（屏仅 8.5x17.6、指纹弧线 r0.8、线宽 0.45），SS=2 烘焙后糊成一片、锯齿明显；
+    // 2026-11-21 曾为省性能从 4 降到 2，但门精灵只烘焙一次、每帧贴的是逻辑尺寸烘焙图，SS 只影响一次性烘焙质量，不影响每帧 drawImage 成本，故回调 4。
     const off = document.createElement('canvas');
     off.width = Math.ceil(logicalW * SS);
     off.height = Math.ceil(logicalH * SS);
@@ -2068,7 +2069,10 @@ function drawAirtightBlastDoor(ctx, door) {
     ctx.save();
     ctx.translate(door.cx, door.cy);
     ctx.rotate(door.angle);
-    ctx.imageSmoothingEnabled = false; // 2026-11-22 优化：门精灵已烘焙到逻辑尺寸，每帧只是 1:1 平铺，不需要重采样（烘焙一次 + 每帧 1:1）。
+    // 2026-12-09：门精灵是带旋转贴的（rotate 后再 drawImage），平滑必须开——2026-11-22 把平滑关了省性能，
+    // 但旋转贴图不用双线性重采样就是最近邻，边缘直接锯齿；SS=4 烘焙再好也被这一步毁掉。门每帧只贴几张小图，双线性成本忽略不计。
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
 
     // 1. 底层洁净门槛导轨槽
     const sill = sprites.sillSprite;

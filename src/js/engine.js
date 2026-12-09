@@ -1470,10 +1470,12 @@ function checkEnemyWallCollision(x, y, radius = 14) {
     if (typeof props !== 'undefined' && Array.isArray(props)) {
         for (let p of props) {
             if (!p || p.noCollision) continue;
-            // 2026-11-09：L7 临时——敌人可直接越过全部道具（含闭合的重型防爆门），缓解卡墙
-            if (isL7) continue;
-            // 仅未开启的重型防护门/气密防爆门/安检门在物理上阻挡敌人，一般桌椅陈设无视
+            // 2026-11-09：L7 临时——敌人可直接越过全部道具，缓解卡墙
+            // 2026-12-09 移植修正：L7 有了缓冲通道，重型防爆门/气密门必须挡敌人，否则敌人穿门进通道乱走；
+            // 其余道具（桌椅陈设）仍可越过，保持原缓解卡墙效果。L8 一直是这个逻辑（门挡人、家具不挡）。
             const isHeavyGate = p.type === 'heavy_auto_door' || p.type === 'airtight_blast_door' || p.type === 'security_gate';
+            if (isL7 && !isHeavyGate) continue;
+            // 仅未开启的重型防护门/气密防爆门/安检门在物理上阻挡敌人，一般桌椅陈设无视
             if (!isHeavyGate) continue;
             if (p.openProgress !== undefined && p.openProgress > 0.4) continue;
 
@@ -2190,12 +2192,13 @@ function selectNextWaypoint(e) {
     }
 
     // 2026-11-09：L7 固定只在中间房间巡逻——候选航点只取中间房间（x 1055~2145），不往两边空房间跑
+    // 2026-12-09 移植：L7 有了西侧房，改按房间（homeRoom/currentRoom）取航点，与 L8 同一套；中间房间仍只取中间航点
     const curLvlId = (typeof getCurrentLevelId === 'function') ? getCurrentLevelId() : '';
     const isL7 = (curLvlId === 'level7_lab');
-    const isL8 = (curLvlId === 'level7_test');
+    const isL8 = (curLvlId === 'level7_test' || curLvlId === 'level7_lab');
     const l7MidSet = isL7 ? new Set(l7MiddleRoomWaypointIndices()) : null;
     const l8RoomSet = isL8 ? new Set(l8RoomWaypointIndices(e.currentRoom || e.homeRoom || (e.isWhite ? 'west' : 'central'))) : null;
-    const allowedSet = l7MidSet || l8RoomSet;
+    const allowedSet = l8RoomSet || l7MidSet;
     
     const currInIce = typeof isEntityInIceLake === 'function' ? isEntityInIceLake(e.x, e.y) : false;
     
@@ -3175,8 +3178,8 @@ function spawnWave() {
             isWhite: false,
             hasGasMask: false,
             maskStyle: '',
-            homeRoom: (levelId === 'level7_test') ? 'central' : undefined,
-            currentRoom: (levelId === 'level7_test') ? 'central' : undefined,
+            homeRoom: (levelId === 'level7_test' || levelId === 'level7_lab') ? 'central' : undefined,
+            currentRoom: (levelId === 'level7_test' || levelId === 'level7_lab') ? 'central' : undefined,
             isCorridorPatroller: false,
             assignedCorridorId: null,
             corridorRun: null,
@@ -3194,9 +3197,9 @@ function spawnWave() {
             jammerEvadeBurst: 0,
             alert: false, alertCooldown: 0,
             pendingDamage: 0,
-            targetWaypoint: (levelId === 'level7_lab')
-                ? randomL7MiddleRoomWaypoint()
-                : ((levelId === 'level7_test') ? randomL8RoomWaypoint('central') : (waypoints.length > 0 ? Math.floor(Math.random() * waypoints.length) : 0)),
+            targetWaypoint: (levelId === 'level7_lab' || levelId === 'level7_test')
+                ? randomL8RoomWaypoint('central')
+                : (waypoints.length > 0 ? Math.floor(Math.random() * waypoints.length) : 0),
             stuckFrames: 0, 
             spawnGraceTimer: 100,
             confusedTimer: 0, confusedAngle: 0,
@@ -3210,9 +3213,10 @@ function spawnWave() {
         enemies.push(newEnemy);
     }
 
-    // L8（level7_test）左房间白色变体：每波固定额外刷 2 只（1 白色特种兵 + 1 白色大衣特工），不占中间房间配额，L7 不刷
+    // L8（level7_test）/ L7（level7_lab）左房间白色变体：每波固定额外刷 2 只（1 白色特种兵 + 1 白色大衣特工），不占中间房间配额
+    // 2026-12-09 移植：西侧房搬进 L7 后，L7 也刷白敌人（与 L8 同规则）
     let totalWaveCount = count;
-    if (levelId === 'level7_test') {
+    if (levelId === 'level7_test' || levelId === 'level7_lab') {
         const centralWaveEnemies = enemies.slice(-count);
         const westWhiteEnemies = [];
         const leftRoomSpawnCandidates = [
@@ -5595,9 +5599,9 @@ function update() {
                     if (typeof addLog === 'function') addLog('⚠️ 敌方正在通过消毒通道，已将你移出通道外');
                 };
 
-                // 查找正在使用本通道的巡逻敌（L7 无此字段，始终走 player）
+                // 查找正在使用本通道的巡逻敌（2026-12-09 移植：L7 有了巡逻敌，也查；之前 L7 无此字段，始终走 player）
                 let activeEnemyAgent = null;
-                if (currentLevelId === 'level7_test' && typeof enemies !== 'undefined' && Array.isArray(enemies)) {
+                if ((currentLevelId === 'level7_test' || currentLevelId === 'level7_lab') && typeof enemies !== 'undefined' && Array.isArray(enemies)) {
                     for (let ei = 0; ei < enemies.length; ei++) {
                         const en = enemies[ei];
                         if (!en || en.hp <= 0 || !en.corridorRun) continue;
@@ -6077,7 +6081,8 @@ function update() {
     if (dx !== 0 || dy !== 0) {
         if (dx !== 0 && dy !== 0) { dx *= 0.7071; dy *= 0.7071; }
         // Level 8 专属：玩家位于任一斜缓冲通道内时，将已归一化的移动输入向量按通道倾斜角旋转，保证单键沿斜通道直行不撞墙不降速
-        if (currentLevelId === 'level7_test' && typeof props !== 'undefined' && Array.isArray(props)) {
+        // 2026-12-09 移植：L7 有了缓冲通道，也走这套（与 L8 同源）
+        if ((currentLevelId === 'level7_test' || currentLevelId === 'level7_lab') && typeof props !== 'undefined' && Array.isArray(props)) {
             for (let i = 0; i < props.length; i++) {
                 const corridor = props[i];
                 if (!corridor || corridor.type !== 'buffer_corridor_system') continue;
@@ -6666,7 +6671,7 @@ function update() {
     
     let anyCameraDetecting = false;
     const _camLevelId = (typeof getCurrentLevelId === 'function') ? getCurrentLevelId() : '';
-    const _playerInL8Corridor = (_camLevelId === 'level7_test' && typeof player !== 'undefined' && player) ? !!(
+    const _playerInL8Corridor = ((_camLevelId === 'level7_test' || _camLevelId === 'level7_lab') && typeof player !== 'undefined' && player) ? !!(
         (typeof getPlayerL8Corridor === 'function' && getPlayerL8Corridor()) ||
         (typeof props !== 'undefined' && Array.isArray(props) && typeof l8PointInPoly2D === 'function' && props.some(p =>
             p && p.type === 'buffer_corridor_system' && (
@@ -6822,9 +6827,9 @@ function update() {
     // getPlayerEffectiveFOV 不提：循环内会关 jammerBlindActive，提了会让后算的敌人用旧视野）
     const __updLevelId = (typeof getCurrentLevelId === 'function') ? getCurrentLevelId() : '';
     const __updAlarmBannerEl = document.getElementById('alarm-banner');
-    const l8PlayerCorridor = (__updLevelId === 'level7_test') ? getPlayerL8Corridor() : null;
+    const l8PlayerCorridor = (__updLevelId === 'level7_test' || __updLevelId === 'level7_lab') ? getPlayerL8Corridor() : null;
     const l8PlayerInCorridor = !!l8PlayerCorridor;
-    const l8PlayerSide = (__updLevelId === 'level7_test' && !l8PlayerInCorridor) ? getL8RoomSide(player.x, player.y) : null;
+    const l8PlayerSide = ((__updLevelId === 'level7_test' || __updLevelId === 'level7_lab') && !l8PlayerInCorridor) ? getL8RoomSide(player.x, player.y) : null;
     const activeEnemiesUpdate = Array.isArray(enemies) ? enemies : [];
     activeEnemiesUpdate.forEach(e => {
         if (!e || typeof e !== 'object' || typeof e.hp !== 'number') return;
@@ -7049,7 +7054,7 @@ function update() {
         let l8InCorridorObj = null;
         let l8InActiveTubeRun = false;
         let l8EnemyRoom = null;
-        if (__updLevelId === 'level7_test') {
+        if (__updLevelId === 'level7_test' || __updLevelId === 'level7_lab') {
             l8InCorridorObj = getL8CorridorAtPoint(e.x, e.y);
             if (e.corridorRun && e.corridorRun.stepIndex >= 1 && l8InCorridorObj && l8InCorridorObj.id === e.corridorRun.corridorId) {
                 e.corridorRun.enteredTube = true;
@@ -7095,7 +7100,8 @@ function update() {
         }
 
         // L8 通道与跨室隔离：玩家在任一通道管内时，敌人绝不追击；已在通道内的巡逻敌走完全程不掉头；其他敌人留在本房间巡逻
-        if (__updLevelId === 'level7_test') {
+        // 2026-12-09 移植：L7 也走这套
+        if (__updLevelId === 'level7_test' || __updLevelId === 'level7_lab') {
             if (l8InActiveTubeRun) {
                 e.alert = false;
                 e.alertCooldown = 0;
@@ -7296,7 +7302,7 @@ function update() {
                 steerTargetY = navTarget.y;
             }
 
-            if (__updLevelId === 'level7_test' && e.corridorRun && !e.corridorRun.enteredTube) {
+            if ((__updLevelId === 'level7_test' || __updLevelId === 'level7_lab') && e.corridorRun && !e.corridorRun.enteredTube) {
                 e.corridorRun = null;
                 e.corridorRoomPatrolLeft = Math.max(1, e.corridorRoomPatrolLeft || 0);
             }
@@ -7503,7 +7509,8 @@ function update() {
             let handledL8Corridor = false;
 
             // L8 固定巡逻敌通道巡逻（纯航点直线，不读 stage、不等喷淋、不戴摘面具、不碰气密门状态机）
-            if (__updLevelId === 'level7_test') {
+            // 2026-12-09 移植：L7 也走这套
+            if (__updLevelId === 'level7_test' || __updLevelId === 'level7_lab') {
                 // 兜底：若非通道巡逻敌在玩家进通道瞬间恰好擦进管口边缘，立即退回本房间
                 if (!e.corridorRun && l8InCorridorObj) {
                     const gExit = getL8CorridorGeom(l8InCorridorObj);
@@ -7678,7 +7685,7 @@ function update() {
                     e.scanAngle = (e.scanAngle || 0) + 0.03;
                     e.angle += Math.sin(e.scanAngle) * 0.015;
                 } else if (distToTarget < 24) {
-                    if (__updLevelId === 'level7_test' && e.isCorridorPatroller && e.corridorRoomPatrolLeft > 0) {
+                    if ((__updLevelId === 'level7_test' || __updLevelId === 'level7_lab') && e.isCorridorPatroller && e.corridorRoomPatrolLeft > 0) {
                         e.corridorRoomPatrolLeft--;
                     }
                     selectNextWaypoint(e);
@@ -23419,12 +23426,30 @@ function applyObstacleTheme(obs) {
         ctx.setLineDash([]);
     } else {
         if (levelId === 'level7_lab') {
-            // V22：墙体恢复原来深色扁平填色，移除 V14–V21 新加的渐变效果（用户：墙体不用管了）
-            ctx.fillStyle = (obs.type === 'low_wall') ? '#064e3b' : '#051914';
-            ctx.fill();
-            ctx.strokeStyle = (obs.type === 'low_wall') ? '#34d399' : '#10b981';
-            ctx.lineWidth = 2.2;
-            ctx.stroke();
+            if (obs.isBufferCorridorWall && obs.points && obs.points.length >= 2) {
+                // 2026-12-09 移植：通道专属银白外墙（与 L8 同款，只改标记了 isBufferCorridorWall 的两扇通道外墙，不动共用墙体）
+                const bb = ensureObstacleBBox(obs);
+                const wallGrad = ctx.createLinearGradient(bb.minX, bb.minY, bb.maxX, bb.maxY);
+                wallGrad.addColorStop(0, '#94a3b8');
+                wallGrad.addColorStop(0.32, '#e2e8f0');
+                wallGrad.addColorStop(0.68, '#cbd5e1');
+                wallGrad.addColorStop(1, '#94a3b8');
+                ctx.fillStyle = wallGrad;
+                ctx.fill();
+                ctx.strokeStyle = '#1e293b';
+                ctx.lineWidth = 2.0;
+                ctx.stroke();
+                ctx.strokeStyle = '#38bdf8';
+                ctx.lineWidth = 0.9;
+                ctx.stroke();
+            } else {
+                // V22：墙体恢复原来深色扁平填色，移除 V14–V21 新加的渐变效果（用户：墙体不用管了）
+                ctx.fillStyle = (obs.type === 'low_wall') ? '#064e3b' : '#051914';
+                ctx.fill();
+                ctx.strokeStyle = (obs.type === 'low_wall') ? '#34d399' : '#10b981';
+                ctx.lineWidth = 2.2;
+                ctx.stroke();
+            }
         } else if (levelId === 'level7_test') {
             if (obs.isBufferCorridorWall && obs.points && obs.points.length >= 2) {
                 // 通道专属银白外墙（只改标记了 isBufferCorridorWall 的两扇通道外墙，不动共用墙体）
@@ -23520,8 +23545,8 @@ function drawPolygonObstacleBody(obs, levelId) {
 
         applyObstacleTheme(obs);
 
-        if ((levelId === 'level7_test' || (levelId === 'level7_lab' && obs.label && obs.label.includes('HEAVY ARMORED WALL'))) && obs.points && obs.points.length >= 2) {
-            const isCorridorSilver = !!(levelId === 'level7_test' && obs.isBufferCorridorWall);
+        if ((levelId === 'level7_test' || (levelId === 'level7_lab' && obs.label && (obs.label.includes('HEAVY ARMORED WALL') || obs.isBufferCorridorWall))) && obs.points && obs.points.length >= 2) {
+            const isCorridorSilver = !!((levelId === 'level7_test' || levelId === 'level7_lab') && obs.isBufferCorridorWall);
             for (let i = 0; i < obs.points.length; i++) {
                 const p1 = obs.points[i];
                 const p2 = obs.points[(i + 1) % obs.points.length];
@@ -27226,7 +27251,9 @@ function drawAgent(x, y, angle, isPlayer, walkCycle, hitFlash, hp, maxHp, pendin
     }
 
     // ------------------- 1. 头顶血条与护盾 -------------------
-    if ((hp < maxHp || !isPlayer || isDemon) && hp > 0) {
+    // 2026-12-09：删玩家头顶浮动血条——玩家血量/护盾已有左上 HUD 状态框，头顶血条多余；
+    // 且在敌方盲区内它盖在 PENDING 累积伤害数字上（PENDING 在 y-30，血条 y-36、护盾条 y-42，drawAgent 在 PENDING 之后画，直接盖住）。敌人血条保留。
+    if (!isPlayer && hp > 0) {
         if (isDemon) {
             // 恶魔统一双层血条 (Dual-Layer Demonic Health & Pact Bar)
             const barW = 44;
@@ -29726,7 +29753,7 @@ function draw() {
             for (const cam of cameras) { if (cam) cam.__inBlindZone = inBlindZone(cam.x, cam.y); }
         }
     } catch (e3) {}
-    if (levelId === 'level7_test' && typeof window.__drawL8LabFlicker === 'function') {
+    if ((levelId === 'level7_test' || levelId === 'level7_lab') && typeof window.__drawL8LabFlicker === 'function') {
         try { window.__drawL8LabFlicker(ctx, minScreenX, minScreenY, maxScreenX, maxScreenY); } catch (e) { console.error('lab flicker:', e); }
     }
     if (window.__drawLightingPass) { try { window.__drawLightingPass(ctx, { obstacles: obstacles, cameras: cameras, props: props, player: (typeof player !== 'undefined' ? player : (typeof window !== 'undefined' ? window.player : null)), enemies: (typeof enemies !== 'undefined' ? enemies : []), width: width, height: height, cameraX: window.cameraX || 0, cameraY: window.cameraY || 0, levelId: (typeof getCurrentLevelId === 'function' ? getCurrentLevelId() : ''), playerEffFov: (typeof getPlayerEffectiveFOV === 'function' ? getPlayerEffectiveFOV() : null) }); } catch (e2) { console.error("lighting pass:", e2); } }
@@ -30623,6 +30650,21 @@ window.currentWeapon = currentWeapon;
 // 初始化运行
 ensureCanvas();
 resizeCanvas();
+// 2026-12-09：预加载 HUD 图片（武器照片 + 防毒面具图标）——它们都是很大的 base64 PNG，new Image() 解码是异步的；
+// 之前是进关卡后 HUD 第一次画才懒加载，解码没完成时 drawImage 画不出东西，图标要过一会才出现。
+// 这里在游戏启动时就触发解码，等玩家进关卡、HUD 第一次画时图片已就绪。解码在后台进行，不阻塞主循环。
+(function preloadHudImages() {
+    try {
+        if (typeof WEAPON_PHOTO_L78 !== 'undefined') {
+            Object.keys(WEAPON_PHOTO_L78).forEach(function(id) { getWeaponPhotoL78(id); });
+        }
+        if (typeof WEAPON_PHOTO_L16 !== 'undefined') {
+            Object.keys(WEAPON_PHOTO_L16).forEach(function(id) { getWeaponPhotoL16(id); });
+        }
+        if (typeof getGasMaskIcon === 'function') getGasMaskIcon();
+        if (typeof getGasMaskIconRed === 'function') getGasMaskIconRed();
+    } catch (e) { /* 预加载失败不阻塞启动，HUD 仍会懒加载 */ }
+})();
 if (!window.__gameEngineSpawned) {
     window.__gameEngineSpawned = true;
     spawnWave();
