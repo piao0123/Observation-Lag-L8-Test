@@ -6665,6 +6665,16 @@ function update() {
     }
     
     let anyCameraDetecting = false;
+    const _camLevelId = (typeof getCurrentLevelId === 'function') ? getCurrentLevelId() : '';
+    const _playerInL8Corridor = (_camLevelId === 'level7_test' && typeof player !== 'undefined' && player) ? !!(
+        (typeof getPlayerL8Corridor === 'function' && getPlayerL8Corridor()) ||
+        (typeof props !== 'undefined' && Array.isArray(props) && typeof l8PointInPoly2D === 'function' && props.some(p =>
+            p && p.type === 'buffer_corridor_system' && (
+                (p.floorWorldPoly && l8PointInPoly2D(player.x, player.y, p.floorWorldPoly)) ||
+                (p.thresholdWorldPoly && l8PointInPoly2D(player.x, player.y, p.thresholdWorldPoly))
+            )
+        ))
+    ) : false;
     const activeCams = Array.isArray(cameras) ? cameras.slice() : [];
     activeCams.forEach(cam => {
         if (!cam || typeof cam !== 'object') return;
@@ -6686,7 +6696,7 @@ function update() {
         }
         
         let inSight = false;
-        if (!inBlindZone(player.x, player.y) && player.hp > 0) {
+        if (!_playerInL8Corridor && !inBlindZone(player.x, player.y) && player.hp > 0) {
             const pdx = player.x - cam.x;
             const pdy = player.y - cam.y;
             const dist = Math.hypot(pdx, pdy);
@@ -25435,52 +25445,7 @@ function drawWeaponIconsImpl() {
             ctx.restore();
         });
 
-        // 防毒面具耐久框（2026-12-08）：武器栏与连杀栏之间；只在戴着面具时画
-        if (player.modelVariant === 'gasmask') {
-            const maskBoxW = 140, maskBoxH = 45;
-            const maskX = startX + normalWeapons.length * (boxW + gap) - gap + 12;
-            const maskY = startY;
-            const ksStartX = width - 180;
-            if (maskX + maskBoxW < ksStartX - 8) {
-                const dur = (typeof player.gasMaskDurability === 'number') ? player.gasMaskDurability : 100;
-                // 耐久所剩无几（≤25）时整个面具 UI 变红（边框/标题/图标/耐久条/数值），其他游戏 UI 不受影响
-                const isLowDur = dur <= 25;
-                const uiColor = isLowDur ? '#FF3344' : '#10b981';
-                // 耐久条与玩家血条同色（#00FF66，见 index.css .bar-inner）
-                const durColor = isLowDur ? '#FF3344' : '#00FF66';
-                ctx.save();
-                ctx.fillStyle = 'rgba(2, 6, 4, 0.85)';
-                ctx.fillRect(maskX, maskY, maskBoxW, maskBoxH);
-                ctx.strokeStyle = uiColor;
-                ctx.lineWidth = 1;
-                ctx.strokeRect(maskX, maskY, maskBoxW, maskBoxH);
-                // 面具图标（L8 主题色 #10b981 剪影，告急时切红版；96x96 画布按原始比例画成 32x32，不压扁）
-                const maskImg = isLowDur ? getGasMaskIconRed() : getGasMaskIcon();
-                if (maskImg) ctx.drawImage(maskImg, maskX + 8, maskY + 6, 32, 32);
-                // 标题
-                ctx.fillStyle = uiColor;
-                ctx.font = 'bold 9px monospace';
-                ctx.textAlign = 'left';
-                ctx.textBaseline = 'top';
-                ctx.fillText(window.__gameLang === 'en' ? 'GAS MASK' : '防毒面具', maskX + 44, maskY + 4);
-                // 耐久条
-                const barX = maskX + 44, barY = maskY + 20, barW = 60, barH = 10;
-                ctx.fillStyle = 'rgba(0, 0, 0, 0.70)';
-                ctx.fillRect(barX, barY, barW, barH);
-                ctx.fillStyle = durColor;
-                ctx.fillRect(barX, barY, Math.max(0, barW * dur / 100), barH);
-                ctx.strokeStyle = 'rgba(255, 255, 255, 0.25)';
-                ctx.lineWidth = 0.8;
-                ctx.strokeRect(barX, barY, barW, barH);
-                // 数值
-                ctx.fillStyle = durColor;
-                ctx.font = 'bold 10px monospace';
-                ctx.textAlign = 'left';
-                ctx.textBaseline = 'alphabetic';
-                ctx.fillText(String(Math.ceil(dur)), barX + barW + 6, barY + barH - 2);
-                ctx.restore();
-            }
-        }
+        // 防毒面具耐久框已移至左上 UI 右侧，由 drawGasMaskHud() 单独绘制
 
         // 连杀奖励（右下角，与新版武器栏不冲突）
         const currentLevelId = getCurrentLevelId();
@@ -25650,11 +25615,64 @@ function __weaponBarSignature() {
             if (a) s += '|' + a.mag + '/' + a.reserve;
         }
     }
-    // 防毒面具耐久（2026-12-08）：面具佩戴态 + 耐久（取整）进签名，变了才重烘底栏
-    if (typeof player !== 'undefined' && player) {
-        s += '|' + (player.modelVariant === 'gasmask' ? 1 : 0) + '|' + Math.ceil(typeof player.gasMaskDurability === 'number' ? player.gasMaskDurability : 100);
-    }
     return s;
+}
+let __gasMaskAnchorCache = null;
+function drawGasMaskHud() {
+    if (typeof player === 'undefined' || !player || player.modelVariant !== 'gasmask') return;
+    const maskBoxW = 140, maskBoxH = 45;
+    const langKey = window.__gameLang || 'zh';
+    if (!__gasMaskAnchorCache || __gasMaskAnchorCache.w !== width || __gasMaskAnchorCache.h !== height || __gasMaskAnchorCache.lang !== langKey || (currentFrameCount % 60 === 0)) {
+        let ax = 282, ay = 15;
+        if (typeof document !== 'undefined') {
+            const sb = document.querySelector('.hud-overlay > .status-box:not(.right-status)');
+            if (sb) {
+                const rect = sb.getBoundingClientRect();
+                if (rect && rect.width > 0) {
+                    ax = Math.round(rect.right + 12);
+                    ay = Math.round(rect.top);
+                }
+            }
+        }
+        __gasMaskAnchorCache = { x: ax, y: ay, w: width, h: height, lang: langKey };
+    }
+    const maskX = __gasMaskAnchorCache.x;
+    const maskY = __gasMaskAnchorCache.y;
+    const dur = (typeof player.gasMaskDurability === 'number') ? player.gasMaskDurability : 100;
+    const isLowDur = dur <= 25;
+    const uiColor = isLowDur ? '#FF3344' : '#10b981';
+    const durColor = isLowDur ? '#FF3344' : '#00FF66';
+    ctx.save();
+    ctx.fillStyle = 'rgba(2, 6, 4, 0.85)';
+    ctx.fillRect(maskX, maskY, maskBoxW, maskBoxH);
+    ctx.strokeStyle = uiColor;
+    ctx.lineWidth = 1;
+    ctx.strokeRect(maskX, maskY, maskBoxW, maskBoxH);
+    // 面具图标（L8 主题色 #10b981 剪影，告急时切红版；96x96 按比例画成 32x32）
+    const maskImg = isLowDur ? getGasMaskIconRed() : getGasMaskIcon();
+    if (maskImg) ctx.drawImage(maskImg, maskX + 8, maskY + 6, 32, 32);
+    // 标题
+    ctx.fillStyle = uiColor;
+    ctx.font = 'bold 9px monospace';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.fillText(langKey === 'en' ? 'GAS MASK' : '防毒面具', maskX + 44, maskY + 6);
+    // 耐久条（竖向短边做窄至 5px）
+    const barX = maskX + 44, barY = maskY + 25, barW = 60, barH = 5;
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.70)';
+    ctx.fillRect(barX, barY, barW, barH);
+    ctx.fillStyle = durColor;
+    ctx.fillRect(barX, barY, Math.max(0, barW * dur / 100), barH);
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.25)';
+    ctx.lineWidth = 0.8;
+    ctx.strokeRect(barX, barY, barW, barH);
+    // 数值
+    ctx.fillStyle = durColor;
+    ctx.font = 'bold 10px monospace';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(String(Math.ceil(dur)), barX + barW + 6, barY + barH * 0.5);
+    ctx.restore();
 }
 function drawWeaponIcons() {
     const sig = __weaponBarSignature();
@@ -25965,6 +25983,7 @@ function drawCamera(cam) {
     // 2026-11-09 重组 V3：L7 摄像头变体（theme 'l7'）——整体缩小（scale）、偏黑 + 翡翠描边；视锥半径改用 fovRange（无则 320，与旧行为一致）
     const _camScale = (typeof cam.scale === 'number' && cam.scale > 0) ? cam.scale : 1;
     const _isL7Cam = (cam.theme === 'l7');
+    const _isL8WhiteCam = (cam.theme === 'l8white');
     const _camRange = cam.fovRange || 320;
 
     // 2026-11-07：视锥顶点移到镜头处（镜片中心在前方 16.5px）
@@ -25974,7 +25993,7 @@ function drawCamera(cam) {
     const _ax = Math.cos(_camA) * 16.5 * _camScale, _ay = Math.sin(_camA) * 16.5 * _camScale;
     ctx.save();
     // 1. 监控扇区视觉：显著加强的半透明锥形光，保留高对比度原色且十分凸显 (Highly visible scan cone)
-    ctx.fillStyle = cam.detecting ? 'rgba(255, 51, 51, 0.32)' : (_isL7Cam ? 'rgba(16, 185, 129, 0.16)' : 'rgba(0, 255, 102, 0.16)');
+    ctx.fillStyle = cam.detecting ? 'rgba(255, 51, 51, 0.32)' : (_isL7Cam ? 'rgba(16, 185, 129, 0.16)' : (_isL8WhiteCam ? 'rgba(255, 185, 0, 0.30)' : 'rgba(0, 255, 102, 0.16)'));
     ctx.beginPath();
     ctx.moveTo(_ax, _ay);
     ctx.arc(_ax, _ay, _camRange, cam.currentAngle - 0.45, cam.currentAngle + 0.45);
@@ -25982,7 +26001,7 @@ function drawCamera(cam) {
     ctx.fill();
 
     // 绘制清晰的扇区边缘线与轮廓弧线，使视野边界分外凸显
-    ctx.strokeStyle = cam.detecting ? 'rgba(255, 51, 51, 0.75)' : (_isL7Cam ? 'rgba(16, 185, 129, 0.45)' : 'rgba(0, 255, 102, 0.45)');
+    ctx.strokeStyle = cam.detecting ? 'rgba(255, 51, 51, 0.75)' : (_isL7Cam ? 'rgba(16, 185, 129, 0.45)' : (_isL8WhiteCam ? 'rgba(255, 185, 0, 0.72)' : 'rgba(0, 255, 102, 0.45)'));
     ctx.lineWidth = 1.5;
 
     // 左边界
@@ -26003,7 +26022,7 @@ function drawCamera(cam) {
     ctx.stroke();
 
     // 扫描扇区中间的同心雷达辅助线
-    ctx.strokeStyle = cam.detecting ? 'rgba(255, 51, 51, 0.45)' : (_isL7Cam ? 'rgba(16, 185, 129, 0.3)' : 'rgba(0, 255, 102, 0.3)');
+    ctx.strokeStyle = cam.detecting ? 'rgba(255, 51, 51, 0.45)' : (_isL7Cam ? 'rgba(16, 185, 129, 0.3)' : (_isL8WhiteCam ? 'rgba(255, 185, 0, 0.45)' : 'rgba(0, 255, 102, 0.3)'));
     ctx.lineWidth = 1.2;
     ctx.beginPath();
     ctx.arc(_ax, _ay, _camRange * 0.5, cam.currentAngle - 0.45, cam.currentAngle + 0.45);
@@ -26038,7 +26057,7 @@ function drawCamera(cam) {
     
     // 3.1 球形旋转阻尼云台 (Swivel Joint Base)
     ctx.fillStyle = _isL7Cam ? '#1c1e22' : '#48524C';
-    ctx.strokeStyle = _isL7Cam ? '#10b981' : '#0F1612';
+    ctx.strokeStyle = _isL7Cam ? '#10b981' : (_isL8WhiteCam ? '#dc2626' : '#0F1612');
     ctx.lineWidth = 1.5;
     ctx.beginPath();
     ctx.arc(0, 0, 6.5, 0, Math.PI * 2);
@@ -26050,9 +26069,9 @@ function drawCamera(cam) {
     ctx.fillStyle = '#080E0A';
     ctx.fillRect(-6, -7, 24, 14);
 
-    // 主机身外壳（哑光战术银灰/白；L7 变体：偏黑机身 + 翡翠描边）
-    ctx.fillStyle = _isL7Cam ? '#0d0d10' : '#E3EAE5';
-    ctx.strokeStyle = cam.detecting ? '#FF3344' : (_isL7Cam ? '#10b981' : '#57615B');
+    // 主机身外壳（哑光战术银灰/白；L7 变体：偏黑机身 + 翡翠描边；L8 白变体：#f2f2f2 机身 + #dc2626 红描边）
+    ctx.fillStyle = _isL7Cam ? '#0d0d10' : (_isL8WhiteCam ? '#f2f2f2' : '#E3EAE5');
+    ctx.strokeStyle = cam.detecting ? '#FF3344' : (_isL7Cam ? '#10b981' : (_isL8WhiteCam ? '#dc2626' : '#57615B'));
     ctx.lineWidth = 1.8;
     ctx.beginPath();
     ctx.roundRect(-4, -6, 21, 12, [2, 4, 4, 2]);
@@ -26088,6 +26107,11 @@ function drawCamera(cam) {
     ctx.beginPath();
     ctx.arc(4, -3, 1.5, 0, Math.PI * 2);
     ctx.fill();
+    if (_isL8WhiteCam) {
+        ctx.strokeStyle = '#dc2626';
+        ctx.lineWidth = 0.7;
+        ctx.stroke();
+    }
 
     ctx.restore(); // 2026-11-09 重组 V3：收回机身缩放
 
@@ -27235,7 +27259,7 @@ function drawAgent(x, y, angle, isPlayer, walkCycle, hitFlash, hp, maxHp, pendin
             ctx.fillRect(-20, -36, (Math.max(0, hp) / maxHp) * 40, 5);
             
             if (enemyShield > 0) {
-                ctx.fillStyle = isJammer ? '#C084FC' : ((isL78Level && !isPlayer && !isDemon && !isJammer && !isObserver && !isSuited) ? (isWhiteEnemy ? '#fca5a5' : '#10b981') : '#00CCFF'); // L7/L8 默认/白色特种兵头顶护盾条
+                ctx.fillStyle = isJammer ? '#C084FC' : ((isL78Level && !isPlayer && !isDemon && !isJammer && !isObserver && !isSuited) ? (isWhiteEnemy ? '#ff8800' : '#10b981') : '#00CCFF'); // L7/L8 默认/白色特种兵头顶护盾条
                 ctx.fillRect(-20, -42, (enemyShield / maxShield) * 40, 4);
             }
         }
@@ -27935,24 +27959,30 @@ function drawAgent(x, y, angle, isPlayer, walkCycle, hitFlash, hp, maxHp, pendin
 
         if (isWhiteOvercoat) {
             // 白色大衣特工：明显前窄后宽倒梯形多边形（前缘 (8,-8.5)/(8,8.5) 宽17 → 下摆 (-17,14.5)/(-17,-14.5) 宽29）
+            // 衣摆摆动：下摆整体沿 y 向以 ±2px 随 walkCycle 左右摆动，站立时 walkCycle 不推进自然停住
+            const hemSway = Math.sin(walkCycle) * 2;
+            const hemYTop = -14.5 + hemSway;
+            const hemYBot = 14.5 + hemSway;
+            const hemMidY = (hemYTop + hemYBot) * 0.5;
+
             ctx.fillStyle = '#e2e2e6';
             ctx.strokeStyle = '#9a9aa2';
             ctx.lineWidth = 1;
             ctx.beginPath();
             ctx.moveTo(8, -8.5);
             ctx.lineTo(8, 8.5);
-            ctx.lineTo(-17, 14.5);
-            ctx.lineTo(-17, -14.5);
+            ctx.lineTo(-17, hemYBot);
+            ctx.lineTo(-17, hemYTop);
             ctx.closePath();
             ctx.fill();
             ctx.stroke();
 
-            // 下摆边沿细线 (x=-17, y=-14.5..14.5) + 后背中缝开衩 ((-17,0) 到 (-10,0)) + 领口薄领边 (x=-8 短横线)
+            // 下摆边沿细线 (x=-17, y=hemYTop..hemYBot) + 后背中缝开衩 ((-17,hemMidY) 到 (-10,hemMidY)) + 领口薄领边 (x=-8 短横线)
             ctx.strokeStyle = '#9a9aa2';
             ctx.lineWidth = 1.2;
-            ctx.beginPath(); ctx.moveTo(-17, -14.5); ctx.lineTo(-17, 14.5); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(-17, hemYTop); ctx.lineTo(-17, hemYBot); ctx.stroke();
             ctx.lineWidth = 1.3;
-            ctx.beginPath(); ctx.moveTo(-17, 0); ctx.lineTo(-10, 0); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(-17, hemMidY); ctx.lineTo(-10, hemMidY); ctx.stroke();
             ctx.lineWidth = 1.2;
             ctx.beginPath(); ctx.moveTo(-8, -5.5); ctx.lineTo(-8, 5.5); ctx.stroke();
         } else {
@@ -29709,6 +29739,7 @@ function draw() {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     try {
         drawWeaponIcons();
+        drawGasMaskHud();
         drawReloadProgress();
     } catch (e) {
         console.error("Error in drawWeaponIcons:", e);

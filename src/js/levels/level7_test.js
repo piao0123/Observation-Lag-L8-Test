@@ -1584,7 +1584,32 @@ const LEVEL_7_TEST = {
             props,
             zones,
             waypoints,
-            cameras: [],
+            cameras: [
+                // 1 号：房间中间最左侧洗眼器左边、最左夹角灭火器组右侧空档，朝向正东覆盖房间中央与1/2号解剖台；sweepTimer 0
+                {
+                    x: 300, y: 1194,
+                    baseAngle: 0, currentAngle: 0,
+                    sweepTimer: 0, sweepSpeed: 0.015, sweepRange: Math.PI / 4,
+                    fovRange: 360, detecting: false, cooldownTimer: 0,
+                    scale: 0.75, theme: 'l8white'
+                },
+                // 2 号：下方七角培养舱与下方2号通道之间重墙（贴墙），覆盖2号通道北出口、武器测试区与七角培养舱；sweepTimer π
+                {
+                    x: 1201, y: 1428,
+                    baseAngle: 3.25, currentAngle: 3.25,
+                    sweepTimer: Math.PI, sweepSpeed: 0.015, sweepRange: Math.PI / 4,
+                    fovRange: 360, detecting: false, cooldownTimer: 0,
+                    scale: 0.75, theme: 'l8white'
+                },
+                // 3 号：左侧房间上方右侧、洗眼器右侧重墙内侧（贴墙），覆盖右上五角培养舱、4号解剖台与右上过道；sweepTimer π/2
+                {
+                    x: 1096, y: 845,
+                    baseAngle: -2.95, currentAngle: -2.95,
+                    sweepTimer: Math.PI / 2, sweepSpeed: 0.01, sweepRange: 1.45,
+                    fovRange: 320, detecting: false, cooldownTimer: 0,
+                    scale: 0.75, theme: 'l8white'
+                }
+            ],
             lasers: [],
             securityGates: []
         };
