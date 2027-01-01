@@ -10120,6 +10120,39 @@ function update() {
 function drawZones() {
     const levelId = (typeof levelManager !== 'undefined' && levelManager.getCurrentLevel) ? levelManager.getCurrentLevel().id : 'level1_airport';
     if (levelId === 'level0_test') return;
+    if (levelId === 'level7_test') {
+        // L8：深蓝区域遮罩严格裁剪在巨型眼睛外墙内，并用 evenodd 精确挖空顶部三连大屏本体，
+        // 既保持三块大屏原色不被蓝罩覆盖，又完整覆盖屏幕左右两侧与正下方的正常地图区域，无接缝无外溢
+        ctx.save();
+        ctx.beginPath();
+        // 外轮廓：严格贴合巨型眼睛 7 段最外侧装甲墙与东西端帽的外缘（含 1px 外描边），
+        // 避免墙体中线外侧半截裸露成未叠加蓝罩的亮绿色
+        ctx.moveTo(136.8, 1188.8);
+        ctx.lineTo(149.2, 1188.8);
+        ctx.lineTo(1050.4, 481.8);
+        ctx.lineTo(2149.6, 481.8);
+        ctx.lineTo(3050.8, 1188.8);
+        ctx.lineTo(3063.2, 1188.8);
+        ctx.lineTo(3063.2, 1211.2);
+        ctx.lineTo(3049.8, 1211.2);
+        ctx.lineTo(1900.3, 1968.2);
+        ctx.lineTo(1299.7, 1968.2);
+        ctx.lineTo(150.2, 1211.2);
+        ctx.lineTo(136.8, 1211.2);
+        ctx.closePath();
+        // 内挖空：顶部三连指挥大屏精确外框（保持原色不加蓝罩）
+        ctx.moveTo(1055, 490);
+        ctx.lineTo(2145, 490);
+        ctx.lineTo(2090, 820);
+        ctx.lineTo(1755, 740);
+        ctx.lineTo(1445, 740);
+        ctx.lineTo(1110, 820);
+        ctx.closePath();
+        ctx.fillStyle = 'rgba(30, 58, 138, 0.22)';
+        ctx.fill('evenodd');
+        ctx.restore();
+        return;
+    }
     zones.forEach(z => {
         if (typeof isObjectRevealed === 'function' && !isObjectRevealed(z.x, z.y, z.w, z.h)) {
             return;
@@ -12046,27 +12079,6 @@ function draw() {
         ctx.fillStyle = '#020403';
         ctx.fillRect(-2000, -2000, mapW + 4000, mapH + 4000);
 
-        // B. 内部控制室地面：100% 复制 Level 6 防静电科技地板 (x: 1048 ~ 2152, y: 470 ~ 1960)
-        ctx.fillStyle = '#0a101d';
-        ctx.beginPath();
-        ctx.moveTo(1055, 470);
-        ctx.lineTo(2145, 470);
-        ctx.lineTo(2097, 820);
-        ctx.lineTo(1908, 1960);
-        ctx.lineTo(1292, 1960);
-        ctx.lineTo(1103, 820);
-        ctx.closePath();
-        ctx.fill();
-
-        ctx.strokeStyle = 'rgba(6, 182, 212, 0.28)';
-        ctx.lineWidth = 1.4;
-        for (let cx = 1040; cx <= 2160; cx += 80) {
-            ctx.beginPath(); ctx.moveTo(cx, 470); ctx.lineTo(cx, 1960); ctx.stroke();
-        }
-        for (let cy = 480; cy <= 1960; cy += 60) {
-            ctx.beginPath(); ctx.moveTo(1040, cy); ctx.lineTo(2160, cy); ctx.stroke();
-        }
-
         // C. Level 8 外接缓冲区通道专属地面 (银白科技地坪，对标门板浅灰 #94a3b8 / #cbd5e1 / #e2e8f0 + #38bdf8 蓝分界线)
         ctx.save();
         ctx.beginPath();
@@ -12547,8 +12559,9 @@ function draw() {
             ctx.fillText(`STRIKES: ${level0UavAmmo}`, 0, 48);
             ctx.restore(); // 2026-11-02：恢复 translate，隔离准星坐标系
         } else {
-            const laserLineColor = (levelId === 'level0_test') ? 'rgba(255, 51, 68, 0.25)' : 'rgba(0, 255, 102, 0.25)';
-            const reticleColor = (levelId === 'level0_test') ? '#FF3344' : '#00FF66';
+            const isRedAim = (levelId === 'level0_test') || (levelId === 'level7_test' && window.__l8HellFormVisualEnabled);
+            const laserLineColor = isRedAim ? 'rgba(255, 51, 68, 0.25)' : 'rgba(0, 255, 102, 0.25)';
+            const reticleColor = isRedAim ? '#FF3344' : '#00FF66';
             ctx.strokeStyle = laserLineColor; ctx.lineWidth = 1; ctx.setLineDash([4, 4]);
             ctx.beginPath(); ctx.moveTo(player.x, player.y); ctx.lineTo(worldMouse.x, worldMouse.y); ctx.stroke();
             ctx.strokeStyle = reticleColor; ctx.setLineDash([]);
