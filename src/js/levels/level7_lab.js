@@ -1,10 +1,10 @@
 // ---- L8 移植：西侧房与缓冲通道共用 getter（与 level7_test.js 同源，只留一个来源）----
-import { drawBufferCorridorSystem, getAirtightBlastDoor, getBufferDeconAirNozzles, getBufferDeconGrating, getBufferDeconLiquidNozzles, getBufferDressingLockers, getBufferDressingMonitor, getBufferDressingSink, getBufferDressingSuitRack } from './level7_test_middle.js';
-import { getWestAutopsyTableObstacle, getWestAutopsyTrayObstacle, getWestBucketObstacle, getWestCoiledHoseProp, getWestStepStoolObstacle, getWestToolCartObstacle } from './level7_test_autopsy.js';
-import { getWestHeptaIncubationUnitObstacle, getWestPentaIncubationUnitObstacle } from './level7_test_pods.js';
-import { getWestBench04Obstacle, getWestBench05Obstacle, getWestBench06Obstacle } from './level7_test_benches_a.js';
-import { getWestBench01Obstacle, getWestBench02Obstacle, getWestBench03Obstacle } from './level7_test_benches_b.js';
-import { drawWestFloorBloodAndDragTrails, getEyewashStationStandaloneObstacle, getFireExtinguisherPairStandaloneObstacle, getWestWeaponRangeObstacle } from './level7_test_weapon.js';
+import { drawBufferCorridorSystem, getAirtightBlastDoor, getBufferDeconAirNozzles, getBufferDeconGrating, getBufferDeconLiquidNozzles, getBufferDressingLockers, getBufferDressingMonitor, getBufferDressingSink, getBufferDressingSuitRack } from './level7_test/level7_test_middle.js';
+import { getWestAutopsyTableObstacle, getWestAutopsyTrayObstacle, getWestBucketObstacle, getWestCoiledHoseProp, getWestStepStoolObstacle, getWestToolCartObstacle } from './level7_test/level7_test_autopsy.js';
+import { getWestHeptaIncubationUnitObstacle, getWestPentaIncubationUnitObstacle } from './level7_test/level7_test_pods.js';
+import { getWestBench04Obstacle, getWestBench05Obstacle, getWestBench06Obstacle } from './level7_test/level7_test_benches_a.js';
+import { getWestBench01Obstacle, getWestBench02Obstacle, getWestBench03Obstacle } from './level7_test/level7_test_benches_b.js';
+import { drawWestFloorBloodAndDragTrails, getEyewashStationStandaloneObstacle, getFireExtinguisherPairStandaloneObstacle, getWestWeaponRangeObstacle } from './level7_test/level7_test_weapon.js';
 
 // =========================================================================
 // LEVEL 7: 指挥中心 (COMMAND CENTER)
@@ -66,7 +66,9 @@ function getCircularPodWorkstation(cx, cy, angle = 0, scale = 1.0, label = "CIRC
                 window[cacheKey] = { canvas: off, size: sz };
             }
             const c = window[cacheKey];
+            ctx.imageSmoothingEnabled = false;
             ctx.drawImage(c.canvas, cx - c.size / 2, cy - c.size / 2);
+            ctx.imageSmoothingEnabled = true;
             // 动态元素每帧叠加
             drawCircularPodWorkstationDynamic(ctx, cx, cy, angle, scale);
         }
@@ -112,7 +114,9 @@ function getTripleCubicleWorkstation(cx, cy, angle = 0, scale = 1.0, label = "TR
                 window[cacheKey] = { canvas: off, w: cw, h: ch };
             }
             const c = window[cacheKey];
+            ctx.imageSmoothingEnabled = false;
             ctx.drawImage(c.canvas, cx - c.w / 2, cy - c.h / 2);
+            ctx.imageSmoothingEnabled = true;
             drawTripleCubicleWorkstationDynamic(ctx, cx, cy, angle, scale);
         }
     };
@@ -210,7 +214,9 @@ function getSectorWorkstation(cx, cy, angle = 0, scale = 1.0, label = "SECTOR WO
                 window[cacheKey] = { canvas: off, size: sz };
             }
             const c = window[cacheKey];
+            ctx.imageSmoothingEnabled = false;
             ctx.drawImage(c.canvas, cx - boundR, cy - boundR);
+            ctx.imageSmoothingEnabled = true;
             // 动态元素每帧叠加
             drawSectorWorkstationDynamic(ctx, cx, cy, angle, scale);
         }
@@ -273,7 +279,9 @@ function getServerCluster(cx, cy, angle = 0, scale = 1.0, label = "TACTICAL 5-RA
                 window[cacheKey] = { canvas: off, size: sz };
             }
             const c = window[cacheKey];
+            ctx.imageSmoothingEnabled = false;
             ctx.drawImage(c.canvas, cx - c.size / 2, cy - c.size / 2);
+            ctx.imageSmoothingEnabled = true;
             // 动态元素每帧叠加
             drawServerClusterDynamic(ctx, cx, cy, angle, scale);
         }
@@ -441,7 +449,9 @@ const LEVEL_LAB = {
                         window[cacheKey] = { canvas: off, size: sz };
                     }
                     const cc = window[cacheKey];
+                    ctx.imageSmoothingEnabled = false;
                     ctx.drawImage(cc.canvas, cx - cc.size / 2, cy - cc.size / 2);
+                    ctx.imageSmoothingEnabled = true;
                     // 动态元素每帧叠加
                     drawConferenceTableSystemDynamic(ctx, cx, cy, 155);
                 }
@@ -1257,7 +1267,9 @@ const LEVEL_LAB = {
                         octx.restore();
                         window.__l7BlueprintCache = off;
                     }
+                    ctx.imageSmoothingEnabled = false;
                     ctx.drawImage(window.__l7BlueprintCache, P.x, P.y);
+                    ctx.imageSmoothingEnabled = true;
                 },
             },
 
